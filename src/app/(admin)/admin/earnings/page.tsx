@@ -231,7 +231,13 @@ export default function EarningsPage(): JSX.Element {
           </section>
 
           <section className="rounded-md border border-line bg-white p-6">
-            <h2 className="mb-3 font-mono text-mono-label uppercase text-text-muted">Create a settlement</h2>
+            <h2 className="mb-1 font-mono text-mono-label uppercase text-text-muted">Create a settlement</h2>
+            <p className="mb-3 text-body-sm text-text-muted">
+              Pick an admin, kind, and dates, then <strong>Reconcile</strong> to preview the exact
+              orders/PSNs that make up the pay (and which are excluded as cancelled/rejected/refunded)
+              before you <strong>Create</strong> the settlement. Reconcile only shows the breakdown —
+              it doesn&apos;t pay anything.
+            </p>
             <div className="grid gap-3 md:grid-cols-5">
               <Field label="Admin">
                 <select className={selectCls} value={cAdmin} onChange={(e) => setCAdmin(e.target.value)}>
