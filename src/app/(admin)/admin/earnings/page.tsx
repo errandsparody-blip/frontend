@@ -133,8 +133,26 @@ export default function EarningsPage(): JSX.Element {
   const fees = feesQ.data;
   const admins = (adminsQ.data?.items ?? []).filter((a) => a.role === "ADMIN");
 
+  // Per-settlement breakdown (audit an existing number). Lifted here so both
+  // "My settlements" and "All settlements" tables can use it.
+  const [openBreakId, setOpenBreakId] = useState<string | null>(null);
+  const [breakById, setBreakById] = useState<Record<string, Breakdown>>({});
+  const rowBreakdown = useMutation({
+    mutationFn: (id: string) => api.get<Breakdown>(`/admin/earnings/settlements/${id}/breakdown`),
+    onSuccess: (d, id) => setBreakById((m) => ({ ...m, [id]: d })),
+  });
+  function toggleRowBreakdown(id: string) {
+    if (openBreakId === id) {
+      setOpenBreakId(null);
+      return;
+    }
+    setOpenBreakId(id);
+    if (!breakById[id]) rowBreakdown.mutate(id);
+  }
+
   function SettlementRows({ rows, mine }: { rows: Settlement[]; mine: boolean }) {
     return (
+      <>
       <DataTable>
         <THead>
           {!mine ? <Th>Admin</Th> : null}
@@ -157,30 +175,47 @@ export default function EarningsPage(): JSX.Element {
               <Td num strong>{money(s.net_cents)}</Td>
               <Td><StatusPill tone={TONE[s.status]}>{s.status.replace(/_/g, " ")}</StatusPill></Td>
               <Td align="right">
-                {mine && s.status === "PAID_AWAITING" ? (
-                  <span className="flex justify-end gap-2">
-                    <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-success hover:text-ink"
-                      onClick={() => respond.mutate({ id: s.id, outcome: "CONFIRMED" })}>confirm</button>
-                    <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-error hover:text-ink"
-                      onClick={() => respond.mutate({ id: s.id, outcome: "DISPUTED" })}>dispute</button>
-                  </span>
-                ) : null}
-                {s.receipt_url ? (
-                  <a href={s.receipt_url} target="_blank" rel="noreferrer"
-                    className="font-mono text-[11px] uppercase tracking-[1.2px] text-text hover:text-ink">receipt</a>
-                ) : null}
-                {!mine && s.status === "PENDING" ? (
+                <span className="flex flex-wrap justify-end gap-2">
                   <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-ink hover:text-amber"
-                    onClick={() => {
-                      const url = window.prompt("Receipt URL (optional):") ?? "";
-                      markPaid.mutate({ id: s.id, receiptUrl: url });
-                    }}>mark paid</button>
-                ) : null}
+                    onClick={() => toggleRowBreakdown(s.id)}>
+                    {openBreakId === s.id ? "hide" : "breakdown"}
+                  </button>
+                  {mine && s.status === "PAID_AWAITING" ? (
+                    <>
+                      <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-success hover:text-ink"
+                        onClick={() => respond.mutate({ id: s.id, outcome: "CONFIRMED" })}>confirm</button>
+                      <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-error hover:text-ink"
+                        onClick={() => respond.mutate({ id: s.id, outcome: "DISPUTED" })}>dispute</button>
+                    </>
+                  ) : null}
+                  {s.receipt_url ? (
+                    <a href={s.receipt_url} target="_blank" rel="noreferrer"
+                      className="font-mono text-[11px] uppercase tracking-[1.2px] text-text hover:text-ink">receipt</a>
+                  ) : null}
+                  {!mine && s.status === "PENDING" ? (
+                    <button className="font-mono text-[11px] uppercase tracking-[1.2px] text-ink hover:text-amber"
+                      onClick={() => {
+                        const url = window.prompt("Receipt URL (optional):") ?? "";
+                        markPaid.mutate({ id: s.id, receiptUrl: url });
+                      }}>mark paid</button>
+                  ) : null}
+                </span>
               </Td>
             </TR>
           ))}
         </TBody>
       </DataTable>
+
+      {openBreakId && rows.some((s) => s.id === openBreakId) ? (
+        rowBreakdown.isPending && !breakById[openBreakId] ? (
+          <p className="mt-3 font-mono text-mono-label uppercase text-text-muted">Loading breakdown…</p>
+        ) : breakById[openBreakId] ? (
+          <div className="mt-3">
+            <BreakdownView data={breakById[openBreakId]!} />
+          </div>
+        ) : null
+      ) : null}
+      </>
     );
   }
 
@@ -265,68 +300,11 @@ export default function EarningsPage(): JSX.Element {
               </div>
             </div>
 
-            {/* Reconciliation breakdown — exactly which orders / PSNs make up
-                the number, and which were excluded (cancelled / rejected /
-                refunded) and why. Click Reconcile before creating a settlement. */}
+            {/* Reconciliation breakdown — which orders / PSNs make up the number,
+                and which were excluded (cancelled / rejected / refunded). */}
             {breakdown ? (
-              <div className="mt-6 rounded-md border border-line bg-cream/30 p-5">
-                <div className="flex flex-wrap items-baseline gap-6">
-                  <div>
-                    <div className="font-mono text-mono-label uppercase text-text-muted">
-                      Counts toward pay
-                    </div>
-                    <div className="text-h3 font-semibold tabular-nums text-ink">
-                      {money(breakdown.includedCents)}
-                    </div>
-                  </div>
-                  {breakdown.excludedCents > 0 ? (
-                    <div>
-                      <div className="font-mono text-mono-label uppercase text-text-muted">
-                        Excluded (cancelled / rejected / refunded)
-                      </div>
-                      <div className="text-h3 font-semibold tabular-nums text-error line-through">
-                        {money(breakdown.excludedCents)}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-
-                {breakdown.items.length === 0 ? (
-                  <p className="mt-4 text-body-sm text-text-muted">
-                    No charges in this period for this admin.
-                  </p>
-                ) : (
-                  <div className="mt-4">
-                    <DataTable>
-                      <THead>
-                        <Th>Reference</Th>
-                        <Th>Type</Th>
-                        <Th align="right">Amount</Th>
-                        <Th>Counts?</Th>
-                        <Th>Reason</Th>
-                      </THead>
-                      <TBody>
-                        {breakdown.items.map((it, i) => (
-                          <TR key={i}>
-                            <Td mono>{it.label}</Td>
-                            <Td className="text-text-muted">{it.kind}</Td>
-                            <Td num className={it.counted ? "tabular-nums" : "tabular-nums text-text-subtle line-through"}>
-                              {money(it.amountCents)}
-                            </Td>
-                            <Td>
-                              {it.counted ? (
-                                <StatusPill tone="success">Counted</StatusPill>
-                              ) : (
-                                <StatusPill tone="error">Excluded</StatusPill>
-                              )}
-                            </Td>
-                            <Td className="text-body-sm text-text-muted">{it.reason ?? "—"}</Td>
-                          </TR>
-                        ))}
-                      </TBody>
-                    </DataTable>
-                  </div>
-                )}
+              <div className="mt-6">
+                <BreakdownView data={breakdown} />
               </div>
             ) : null}
           </section>
@@ -341,6 +319,75 @@ export default function EarningsPage(): JSX.Element {
           </section>
         </>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Line-item reconciliation: which orders / PSNs make up a settlement or
+ * preview number, and which were excluded (cancelled / rejected / refunded)
+ * and why. Shared by the create-preview panel and each existing settlement row.
+ */
+function BreakdownView({ data }: { data: Breakdown }): JSX.Element {
+  return (
+    <div className="rounded-md border border-line bg-cream/30 p-5">
+      <div className="flex flex-wrap items-baseline gap-6">
+        <div>
+          <div className="font-mono text-mono-label uppercase text-text-muted">
+            Counts toward pay
+          </div>
+          <div className="text-h3 font-semibold tabular-nums text-ink">
+            {money(data.includedCents)}
+          </div>
+        </div>
+        {data.excludedCents > 0 ? (
+          <div>
+            <div className="font-mono text-mono-label uppercase text-text-muted">
+              Excluded (cancelled / rejected / refunded)
+            </div>
+            <div className="text-h3 font-semibold tabular-nums text-error line-through">
+              {money(data.excludedCents)}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {data.items.length === 0 ? (
+        <p className="mt-4 text-body-sm text-text-muted">
+          No charges in this period for this admin.
+        </p>
+      ) : (
+        <div className="mt-4">
+          <DataTable>
+            <THead>
+              <Th>Reference</Th>
+              <Th>Type</Th>
+              <Th align="right">Amount</Th>
+              <Th>Counts?</Th>
+              <Th>Reason</Th>
+            </THead>
+            <TBody>
+              {data.items.map((it, i) => (
+                <TR key={i}>
+                  <Td mono>{it.label}</Td>
+                  <Td className="text-text-muted">{it.kind}</Td>
+                  <Td num className={it.counted ? "tabular-nums" : "tabular-nums text-text-subtle line-through"}>
+                    {money(it.amountCents)}
+                  </Td>
+                  <Td>
+                    {it.counted ? (
+                      <StatusPill tone="success">Counted</StatusPill>
+                    ) : (
+                      <StatusPill tone="error">Excluded</StatusPill>
+                    )}
+                  </Td>
+                  <Td className="text-body-sm text-text-muted">{it.reason ?? "—"}</Td>
+                </TR>
+              ))}
+            </TBody>
+          </DataTable>
+        </div>
+      )}
     </div>
   );
 }
