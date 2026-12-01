@@ -7,7 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -44,6 +44,13 @@ interface Breakdown {
   items: BreakdownItem[];
   includedCents: number;
   excludedCents: number;
+  platformFeeCents: number;
+  processingFeeCents: number;
+  netPayableCents: number;
+  platformBps: number;
+  processingBps: number;
+  processingMode: "PERCENT" | "FLAT";
+  processingFlatCents: number;
 }
 
 const money = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -69,7 +76,13 @@ export default function EarningsPage(): JSX.Element {
   });
   const feesQ = useQuery({
     queryKey: ["admin", "earnings", "fees"],
-    queryFn: () => api.get<{ platformBps: number; processingBps: number }>("/admin/earnings/fee-settings"),
+    queryFn: () =>
+      api.get<{
+        platformBps: number;
+        processingBps: number;
+        processingMode: "PERCENT" | "FLAT";
+        processingFlatCents: number;
+      }>("/admin/earnings/fee-settings"),
     enabled: isSuper,
   });
   const adminsQ = useQuery({
@@ -93,11 +106,19 @@ export default function EarningsPage(): JSX.Element {
   // Super admin: fee editor
   const [platformPct, setPlatformPct] = useState<string>("");
   const [processingPct, setProcessingPct] = useState<string>("");
+  const [processingMode, setProcessingMode] = useState<"PERCENT" | "FLAT">("PERCENT");
+  const [processingFlat, setProcessingFlat] = useState<string>(""); // dollars
+  // Seed the processing-fee mode toggle from the saved setting once it loads.
+  useEffect(() => {
+    if (feesQ.data) setProcessingMode(feesQ.data.processingMode);
+  }, [feesQ.data]);
   const saveFees = useMutation({
     mutationFn: () =>
       api.put("/admin/earnings/fee-settings", {
         platformBps: Math.round(parseFloat(platformPct || "0") * 100),
         processingBps: Math.round(parseFloat(processingPct || "0") * 100),
+        processingMode,
+        processingFlatCents: Math.round(parseFloat(processingFlat || "0") * 100),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "earnings", "fees"] }),
   });
@@ -239,7 +260,9 @@ export default function EarningsPage(): JSX.Element {
             <h2 className="mb-1 font-mono text-mono-label uppercase text-text-muted">Fee percentages</h2>
             <p className="mb-4 text-body-sm text-text-muted">
               Platform fee comes off gross fulfillment earnings; the processing fee comes off the remainder
-              (and is the only deduction on Canada storage). Changes apply to future settlements only.
+              (and is the only deduction on Canada storage). The processing fee can be a percentage or a flat
+              dollar amount per settlement — use flat for wire-transfer payouts, which banks charge as a fixed
+              fee rather than a percentage. Changes apply to future settlements only.
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               <Field label="Platform fee (%)">
@@ -247,10 +270,26 @@ export default function EarningsPage(): JSX.Element {
                   placeholder={fees ? (fees.platformBps / 100).toString() : "6"}
                   value={platformPct} onChange={(e) => setPlatformPct(e.target.value)} />
               </Field>
-              <Field label="Processing fee (%)">
-                <Input type="number" step="0.1" min={0} max={100}
-                  placeholder={fees ? (fees.processingBps / 100).toString() : "0"}
-                  value={processingPct} onChange={(e) => setProcessingPct(e.target.value)} />
+              <Field label="Processing fee">
+                <div className="flex items-stretch gap-2">
+                  <div className="inline-flex overflow-hidden rounded-sm border border-line-strong">
+                    <button type="button"
+                      onClick={() => setProcessingMode("PERCENT")}
+                      className={`px-3 font-mono text-[12px] uppercase tracking-[1px] ${processingMode === "PERCENT" ? "bg-ink text-white" : "bg-white text-text-muted hover:text-ink"}`}>%</button>
+                    <button type="button"
+                      onClick={() => setProcessingMode("FLAT")}
+                      className={`px-3 font-mono text-[12px] uppercase tracking-[1px] ${processingMode === "FLAT" ? "bg-ink text-white" : "bg-white text-text-muted hover:text-ink"}`}>$</button>
+                  </div>
+                  {processingMode === "PERCENT" ? (
+                    <Input type="number" step="0.1" min={0} max={100}
+                      placeholder={fees ? (fees.processingBps / 100).toString() : "0"}
+                      value={processingPct} onChange={(e) => setProcessingPct(e.target.value)} />
+                  ) : (
+                    <Input type="number" step="0.01" min={0}
+                      placeholder={fees ? (fees.processingFlatCents / 100).toFixed(2) : "25.00"}
+                      value={processingFlat} onChange={(e) => setProcessingFlat(e.target.value)} />
+                  )}
+                </div>
               </Field>
               <div className="flex items-end">
                 <Button variant="primary" loading={saveFees.isPending} onClick={() => saveFees.mutate()}>
@@ -260,7 +299,10 @@ export default function EarningsPage(): JSX.Element {
             </div>
             {fees ? (
               <p className="mt-2 text-body-sm text-text-muted">
-                Current: platform {(fees.platformBps / 100).toFixed(1)}%, processing {(fees.processingBps / 100).toFixed(1)}%.
+                Current: platform {(fees.platformBps / 100).toFixed(1)}%, processing{" "}
+                {fees.processingMode === "FLAT"
+                  ? `$${(fees.processingFlatCents / 100).toFixed(2)} flat`
+                  : `${(fees.processingBps / 100).toFixed(1)}%`}.
               </p>
             ) : null}
           </section>
@@ -334,11 +376,12 @@ function BreakdownView({ data }: { data: Breakdown }): JSX.Element {
       <div className="flex flex-wrap items-baseline gap-6">
         <div>
           <div className="font-mono text-mono-label uppercase text-text-muted">
-            Counts toward pay
+            Net payable
           </div>
           <div className="text-h3 font-semibold tabular-nums text-ink">
-            {money(data.includedCents)}
+            {money(data.netPayableCents)}
           </div>
+          <div className="mt-0.5 text-body-sm text-text-muted">after fees — this is what the admin is paid</div>
         </div>
         {data.excludedCents > 0 ? (
           <div>
@@ -350,6 +393,35 @@ function BreakdownView({ data }: { data: Breakdown }): JSX.Element {
             </div>
           </div>
         ) : null}
+      </div>
+
+      {/* Gross → fees → net, so the number here always matches the Net column
+          once the settlement is created (no "preview shows gross" surprise). */}
+      <div className="mt-4 flex flex-col gap-1.5 border-t border-line pt-4 text-body-sm sm:max-w-sm">
+        <div className="flex items-baseline justify-between">
+          <span className="text-text-muted">Gross (counted charges)</span>
+          <span className="tabular-nums text-ink">{money(data.includedCents)}</span>
+        </div>
+        {data.platformFeeCents > 0 ? (
+          <div className="flex items-baseline justify-between">
+            <span className="text-text-muted">Platform fee ({(data.platformBps / 100).toFixed(data.platformBps % 100 ? 1 : 0)}%)</span>
+            <span className="tabular-nums text-error">−{money(data.platformFeeCents)}</span>
+          </div>
+        ) : null}
+        {data.processingFeeCents > 0 ? (
+          <div className="flex items-baseline justify-between">
+            <span className="text-text-muted">
+              Processing fee ({data.processingMode === "FLAT"
+                ? "flat"
+                : `${(data.processingBps / 100).toFixed(data.processingBps % 100 ? 1 : 0)}%`})
+            </span>
+            <span className="tabular-nums text-error">−{money(data.processingFeeCents)}</span>
+          </div>
+        ) : null}
+        <div className="flex items-baseline justify-between border-t border-line pt-1.5 font-semibold">
+          <span className="text-ink">Net payable</span>
+          <span className="tabular-nums text-ink">{money(data.netPayableCents)}</span>
+        </div>
       </div>
 
       {data.items.length === 0 ? (
