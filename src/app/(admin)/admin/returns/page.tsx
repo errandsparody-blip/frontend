@@ -14,7 +14,7 @@
  * inspect actions live.
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -36,9 +36,11 @@ import {
   RETURN_REASON_LABEL,
   RETURN_STATUS,
   returnChargeCents,
+  type HeldForPickupSummary,
   type ReturnListResponse,
   type ReturnStatus,
 } from "@/lib/schemas/returns";
+import { Button } from "@/components/ui/button";
 
 const TONE: Record<ReturnStatus, "neutral" | "info" | "success" | "warning" | "error"> = {
   REQUESTED: "neutral",
@@ -50,6 +52,7 @@ const TONE: Record<ReturnStatus, "neutral" | "info" | "success" | "warning" | "e
   RESTOCKED: "success",
   DISPOSED: "error",
   DONATED: "success",
+  HELD_FOR_PICKUP: "info",
   REJECTED: "error",
   CANCELLED: "error",
 };
@@ -73,6 +76,8 @@ export default function AdminReturnsPage(): JSX.Element {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
+  const qc = useQueryClient();
+
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "returns", { status: statusFilter, from, to }],
     queryFn: () => {
@@ -82,6 +87,19 @@ export default function AdminReturnsPage(): JSX.Element {
       if (to) qs.set("to", to);
       return api.get<ReturnListResponse>(`/admin/returns?${qs.toString()}`);
     },
+  });
+
+  // Held-for-pickup tally (client Dec task #5) — returned units set aside for
+  // vendors to collect, not back in sellable inventory.
+  const heldQ = useQuery({
+    queryKey: ["admin", "returns", "held-for-pickup"],
+    queryFn: () => api.get<HeldForPickupSummary>(`/admin/returns/held-for-pickup`),
+  });
+  const markCollected = useMutation({
+    mutationFn: (skuId: string) =>
+      api.post(`/admin/returns/held-for-pickup/${encodeURIComponent(skuId)}/collected`, {}),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["admin", "returns", "held-for-pickup"] }),
   });
 
   function setStatus(next: ReturnStatus | ""): void {
@@ -119,6 +137,63 @@ export default function AdminReturnsPage(): JSX.Element {
         <FilterDateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </FilterBar>
 
+      {/* Held for pickup — returned units set aside for the vendor to collect
+          later (client Dec task #5). NOT part of sellable inventory. */}
+      {heldQ.data && heldQ.data.items.length > 0 ? (
+        <section className="rounded-md border border-line bg-white p-6">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="font-mono text-mono-label uppercase text-text-muted">
+              Held for pickup
+            </h2>
+            <span className="font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+              {heldQ.data.totalUnits} unit{heldQ.data.totalUnits === 1 ? "" : "s"} set aside
+            </span>
+          </div>
+          <p className="mb-3 text-body-sm text-text-muted">
+            Returned items the vendor asked to keep for later pickup or reshipment. These are
+            set aside, not added back to sellable stock. Mark them collected once the vendor
+            takes them.
+          </p>
+          <DataTable>
+            <THead>
+              <Th>Vendor</Th>
+              <Th>Product</Th>
+              <Th align="right">Awaiting pickup</Th>
+              <Th align="right">{""}</Th>
+            </THead>
+            <TBody>
+              {heldQ.data.items.map((h) => (
+                <TR key={h.skuId}>
+                  <Td>{h.vendorName}</Td>
+                  <Td>
+                    {h.productName ?? h.skuId}
+                    {h.variant && h.variant !== "STD" ? (
+                      <span className="text-text-muted"> · {h.variant}</span>
+                    ) : null}
+                    {h.country ? (
+                      <span className="font-mono text-[11px] uppercase text-text-muted"> · {h.country}</span>
+                    ) : null}
+                  </Td>
+                  <Td num strong>
+                    {h.outstanding}
+                  </Td>
+                  <Td align="right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={markCollected.isPending && markCollected.variables === h.skuId}
+                      onClick={() => markCollected.mutate(h.skuId)}
+                    >
+                      Mark collected
+                    </Button>
+                  </Td>
+                </TR>
+              ))}
+            </TBody>
+          </DataTable>
+        </section>
+      ) : null}
+
       {isLoading ? (
         <div className="font-mono text-mono-label uppercase text-text-muted">Loading…</div>
       ) : normalized ? (
@@ -155,8 +230,8 @@ export default function AdminReturnsPage(): JSX.Element {
             {data.items.map((r) => (
               <TR key={r.id}>
                 <Td mono>{r.rmaCode}</Td>
-                <Td mono className="text-text-muted">
-                  {r.vendorId.slice(0, 8)}
+                <Td className="text-text">
+                  {r.vendorName ?? r.vendorId.slice(0, 8)}
                 </Td>
                 <Td>
                   <StatusPill tone={TONE[r.status]}>{r.status.replace(/_/g, " ")}</StatusPill>

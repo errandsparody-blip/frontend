@@ -341,6 +341,8 @@ interface OrderLine {
   productName: string;
   variant: string;
   quantity: number;
+  /** Product photo (migration 0022 imageUrl) — shown so the packer can confirm the item. */
+  imageUrl?: string | null;
 }
 
 interface SkuLocationLookup {
@@ -469,6 +471,8 @@ function ScanPanel({
 }): JSX.Element {
   const [value, setValue] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Product photo the operator clicked to enlarge (client Dec task #1).
+  const [zoom, setZoom] = useState<{ src: string; name: string } | null>(null);
   // Autofocus on first render (safe — the modal ensures this only
   // mounts when the operator opened it).
   useEffect(() => {
@@ -540,6 +544,27 @@ function ScanPanel({
             const loc = locations[l.skuId];
             return (
               <li key={l.id} className="flex items-start justify-between gap-3 py-2">
+                {/* Product photo so the packer confirms the right item before
+                    scanning — click to enlarge (client Dec task #1). */}
+                {l.imageUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setZoom({ src: l.imageUrl!, name: l.productName })}
+                    title="Click to enlarge"
+                    className="shrink-0 overflow-hidden rounded-md border border-line bg-white"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={l.imageUrl}
+                      alt={l.productName}
+                      className="h-14 w-14 object-cover"
+                    />
+                  </button>
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-dashed border-line bg-white font-mono text-[10px] uppercase text-text-muted">
+                    no img
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="text-body-sm font-medium text-ink">
                     {l.productName}
@@ -619,6 +644,33 @@ function ScanPanel({
           Every unit must be scanned before the pack can be recorded. If a
           product has no registered barcode, ask a super admin to register
           one from the product page.
+        </div>
+      ) : null}
+
+      {/* Enlarged product photo overlay (client Dec task #1). Click anywhere to close. */}
+      {zoom ? (
+        <div
+          role="dialog"
+          aria-label={`${zoom.name} photo`}
+          onClick={() => setZoom(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+        >
+          <div className="flex max-h-full max-w-lg flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={zoom.src}
+              alt={zoom.name}
+              className="max-h-[75vh] w-auto rounded-md border border-line bg-white object-contain"
+            />
+            <div className="text-center text-body-sm text-white">{zoom.name}</div>
+            <button
+              type="button"
+              onClick={() => setZoom(null)}
+              className="rounded-sm border border-white/40 px-3 py-1 font-mono text-[11px] uppercase tracking-[1.2px] text-white hover:bg-white/10"
+            >
+              Close
+            </button>
+          </div>
         </div>
       ) : null}
     </section>

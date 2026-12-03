@@ -36,6 +36,7 @@ export const RETURN_STATUS = [
   "RESTOCKED",
   "DISPOSED",
   "DONATED",
+  "HELD_FOR_PICKUP",
   "REJECTED",
   "CANCELLED",
 ] as const;
@@ -67,6 +68,7 @@ export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
   RESTOCKED: "Restocked",
   DISPOSED: "Disposed",
   DONATED: "Donated",
+  HELD_FOR_PICKUP: "Held for pickup",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
 };
@@ -115,6 +117,8 @@ export const instructReturnLineSchema = z.object({
   restockQty: z.number().int().nonnegative().max(10_000).default(0),
   disposeQty: z.number().int().nonnegative().max(10_000).default(0),
   donateQty: z.number().int().nonnegative().max(10_000).default(0),
+  // "Hold for pick up or shipment" — set aside for the vendor (Dec task #5).
+  holdQty: z.number().int().nonnegative().max(10_000).default(0),
 });
 export type InstructReturnLineInput = z.infer<typeof instructReturnLineSchema>;
 
@@ -171,7 +175,25 @@ export interface ReturnLineSnapshot {
   damagedQty: number;
   disposedQty: number;
   donatedQty: number;
+  /** Units set aside for the vendor to collect later (Dec task #5). */
+  heldForPickupQty?: number;
+  pickedUpQty?: number;
   notes: string | null;
+}
+
+/** One product's held-for-pickup tally (admin held-for-pickup section). */
+export interface HeldForPickupItem {
+  skuId: string;
+  productName: string | null;
+  variant: string | null;
+  country: string | null;
+  vendorId: string;
+  vendorName: string;
+  outstanding: number;
+}
+export interface HeldForPickupSummary {
+  items: HeldForPickupItem[];
+  totalUnits: number;
 }
 
 export interface ReturnSnapshot {
@@ -179,6 +201,8 @@ export interface ReturnSnapshot {
   rmaCode: string;
   orderId: string;
   vendorId: string;
+  /** Vendor business name (admin list only); falls back to vendorId when absent. */
+  vendorName?: string | null;
   status: ReturnStatus;
   reason: ReturnReason;
   // Returns v2 money — the vendor is CHARGED for the return work; there

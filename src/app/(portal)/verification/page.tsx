@@ -933,7 +933,7 @@ export default function VerificationPage(): JSX.Element {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="font-mono text-mono-label uppercase tracking-[1.2px] text-text-muted">
-                Vendor onboarding guide
+                Vendor Quick Start Guide
               </div>
               <p className="mt-1 max-w-prose text-body-sm text-text-muted">
                 Everything you need to get started — sending inventory in, fees,
@@ -942,7 +942,7 @@ export default function VerificationPage(): JSX.Element {
             </div>
             <div className="flex shrink-0 flex-wrap gap-3">
               <a
-                href="/vendor-onboarding-guide.pdf"
+                href="/vendor-quick-start-guide.pdf"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -950,7 +950,7 @@ export default function VerificationPage(): JSX.Element {
                   View guide
                 </Button>
               </a>
-              <a href="/vendor-onboarding-guide.pdf" download>
+              <a href="/vendor-quick-start-guide.pdf" download>
                 <Button variant="outline" size="md">
                   Download PDF
                 </Button>

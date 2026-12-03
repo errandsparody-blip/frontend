@@ -163,7 +163,7 @@ export default function AdminReturnDetailPage(): JSX.Element {
       <PageHeader
         eyebrow={`  Returns / ${r.rmaCode}`}
         title={r.rmaCode}
-        description={`Vendor ${r.vendorId.slice(0, 8)} · Order ${r.orderId.slice(0, 8)} · ${RETURN_REASON_LABEL[r.reason]}`}
+        description={`Vendor ${r.vendorName ?? r.vendorId.slice(0, 8)} · Order ${r.orderId.slice(0, 8)} · ${RETURN_REASON_LABEL[r.reason]}`}
         actions={<BackButton fallback="/admin/returns" />}
       />
 

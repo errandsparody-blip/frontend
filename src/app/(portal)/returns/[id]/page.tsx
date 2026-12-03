@@ -65,6 +65,8 @@ interface Split {
   restock: number;
   dispose: number;
   donate: number;
+  /** "Hold for pick up or shipment" — set aside for the vendor (Dec task #5). */
+  hold: number;
 }
 
 export default function VendorReturnDetailPage(): JSX.Element {
@@ -90,7 +92,7 @@ export default function VendorReturnDetailPage(): JSX.Element {
       if (Object.keys(prev).length > 0) return prev;
       const seed: Record<string, Split> = {};
       for (const l of r.lines) {
-        seed[l.id] = { restock: l.receivedQty, dispose: 0, donate: 0 };
+        seed[l.id] = { restock: l.receivedQty, dispose: 0, donate: 0, hold: 0 };
       }
       return seed;
     });
@@ -145,11 +147,11 @@ export default function VendorReturnDetailPage(): JSX.Element {
   const charge = returnChargeCents(r);
   const awaitingInstructions = r.status === "INSPECTED";
 
-  // Validate the instruction split: each line's restock+dispose+donate
+  // Validate the instruction split: each line's restock+dispose+donate+hold
   // must equal its received quantity.
   const splitValid = r.lines.every((l) => {
-    const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0 };
-    return s.restock + s.dispose + s.donate === l.receivedQty;
+    const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0, hold: 0 };
+    return s.restock + s.dispose + s.donate + s.hold === l.receivedQty;
   });
 
   return (
@@ -243,8 +245,9 @@ export default function VendorReturnDetailPage(): JSX.Element {
         <section className="rounded-md border border-amber/40 bg-amber/5 p-6">
           <h2 className="text-h3 font-semibold text-ink">How should we handle these items?</h2>
           <p className="mt-1 text-body-sm text-text-muted">
-            For each line, tell us how many units to restock, dispose, or donate. The three must add
-            up to the quantity we received.
+            For each line, tell us how many units to restock, dispose, donate, or hold for pickup.
+            &ldquo;Hold for pickup&rdquo; sets the item aside for you to collect or reship later —
+            it is not added back to your sellable stock. The columns must add up to the quantity we received.
           </p>
           <div className="mt-4">
             <DataTable>
@@ -254,11 +257,12 @@ export default function VendorReturnDetailPage(): JSX.Element {
                 <Th align="right">Restock</Th>
                 <Th align="right">Dispose</Th>
                 <Th align="right">Donate</Th>
+                <Th align="right">Hold for pickup</Th>
               </THead>
               <TBody>
                 {r.lines.map((l) => {
-                  const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0 };
-                  const sum = s.restock + s.dispose + s.donate;
+                  const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0, hold: 0 };
+                  const sum = s.restock + s.dispose + s.donate + s.hold;
                   const rowOk = sum === l.receivedQty;
                   const set = (key: keyof Split, raw: string) => {
                     const n = Math.max(0, Math.min(l.receivedQty, Math.floor(Number(raw) || 0)));
@@ -298,6 +302,16 @@ export default function VendorReturnDetailPage(): JSX.Element {
                           className="ml-auto h-9 w-20 text-right"
                         />
                       </Td>
+                      <Td align="right">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={l.receivedQty}
+                          value={String(s.hold)}
+                          onChange={(e) => set("hold", e.target.value)}
+                          className="ml-auto h-9 w-20 text-right"
+                        />
+                      </Td>
                     </TR>
                   );
                 })}
@@ -316,12 +330,13 @@ export default function VendorReturnDetailPage(): JSX.Element {
               onClick={() =>
                 instructMut.mutate({
                   lines: r.lines.map((l) => {
-                    const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0 };
+                    const s = splits[l.id] ?? { restock: 0, dispose: 0, donate: 0, hold: 0 };
                     return {
                       returnLineId: l.id,
                       restockQty: s.restock,
                       disposeQty: s.dispose,
                       donateQty: s.donate,
+                      holdQty: s.hold,
                     };
                   }),
                 })
