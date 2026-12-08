@@ -17,6 +17,7 @@ import {
 } from "@/components/admin/filters";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSizeSelect, Pagination, useCursorPagination } from "@/components/ui/pagination";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -165,6 +166,10 @@ export default function AdminOrdersQueuePage() {
   const { user } = useAuth();
   const isSuper = user?.role === "SUPER_ADMIN";
   const [country, setCountry] = useState<"" | "US" | "CA">("");
+  // Dec task #8 — search by order number / external ref. Dec task #7 — vendor filter.
+  const [search, setSearch] = useState("");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [vendorId, setVendorId] = useState("");
 
   const page = useCursorPagination();
   // `reset` is a stable useCallback, so depending on it (rather than the whole
@@ -174,7 +179,7 @@ export default function AdminOrdersQueuePage() {
   const { reset: resetPage } = page;
   useEffect(() => {
     resetPage();
-  }, [tab, from, to, country, resetPage]);
+  }, [tab, from, to, country, search, vendorId, resetPage]);
 
   const params = new URLSearchParams();
   params.set("limit", String(page.pageSize));
@@ -186,13 +191,25 @@ export default function AdminOrdersQueuePage() {
   if (from) params.set("from", from);
   if (to) params.set("to", to);
   if (isSuper && country) params.set("country", country);
+  if (search) params.set("search", search);
+  if (vendorId) params.set("vendorId", vendorId);
   if (page.cursor) params.set("cursor", page.cursor);
 
   const qc = useQueryClient();
   const toast = useToast();
 
+  // Vendor list for the "by vendor" filter (Dec task #7).
+  const vendorsQ = useQuery({
+    queryKey: ["admin", "vendors", "filter-list"],
+    // Best-effort: warehouse-operator roles may lack admin.vendors.read, in which
+    // case the dropdown simply doesn't render — the orders list is unaffected.
+    queryFn: () =>
+      api.get<{ items: Array<{ id: string; businessName: string }> }>("/admin/vendors?limit=100"),
+    retry: false,
+  });
+
   const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: ["admin", "orders", { tab, from, to, country, cursor: page.cursor, pageSize: page.pageSize }],
+    queryKey: ["admin", "orders", { tab, from, to, country, search, vendorId, cursor: page.cursor, pageSize: page.pageSize }],
     queryFn: () =>
       api.get<{ items: AdminOrderRow[]; nextCursor: string | null }>(
         `/admin/orders?${params.toString()}`,
@@ -298,15 +315,48 @@ export default function AdminOrdersQueuePage() {
         </button>
       </div>
 
+      {/* Dec task #8 — search by order number / external reference. */}
+      <form
+        className="flex w-full max-w-md gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSearch(searchDraft.trim());
+        }}
+      >
+        <Input
+          type="search"
+          placeholder="Search order # (e.g. 1332) or reference"
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+          className="h-11 flex-1"
+        />
+        <Button type="submit" variant="outline">
+          Search
+        </Button>
+        {search ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setSearch("");
+              setSearchDraft("");
+            }}
+          >
+            Clear
+          </Button>
+        ) : null}
+      </form>
+
       <FilterBar
-        gridClassName={isSuper ? "md:grid-cols-[160px_220px_200px_200px]" : "md:grid-cols-[220px_200px_200px]"}
+        gridClassName={isSuper ? "md:grid-cols-[160px_220px_220px_200px_200px]" : "md:grid-cols-[220px_220px_200px_200px]"}
         onClear={() => {
           setTab("queue");
           setFrom("");
           setTo("");
           setCountry("");
+          setVendorId("");
         }}
-        canClear={tab !== "queue" || from !== "" || to !== "" || country !== ""}
+        canClear={tab !== "queue" || from !== "" || to !== "" || country !== "" || vendorId !== ""}
       >
         {isSuper ? (
           <FilterSelect
@@ -320,6 +370,16 @@ export default function AdminOrdersQueuePage() {
             ]}
           />
         ) : null}
+        {/* Dec task #7 — filter by vendor (dropdown only when the list loads). */}
+        <FilterSelect
+          label="Vendor"
+          value={vendorId}
+          onChange={(v) => setVendorId(v)}
+          options={[
+            { value: "", label: "All vendors" },
+            ...(vendorsQ.data?.items ?? []).map((v) => ({ value: v.id, label: v.businessName })),
+          ]}
+        />
         <FilterSelect
           label="Status"
           value={tab}
