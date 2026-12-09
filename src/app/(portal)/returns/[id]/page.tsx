@@ -50,6 +50,7 @@ const TONE: Record<ReturnStatus, "neutral" | "info" | "success" | "warning" | "e
   RESTOCKED: "success",
   DISPOSED: "error",
   DONATED: "success",
+  HELD_FOR_PICKUP: "info",
   REJECTED: "error",
   CANCELLED: "error",
 };
