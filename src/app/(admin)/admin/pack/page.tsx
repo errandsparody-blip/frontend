@@ -647,15 +647,23 @@ function ScanPanel({
         </div>
       ) : null}
 
-      {/* Enlarged product photo overlay (client Dec task #1). Click anywhere to close. */}
+      {/* Enlarged product photo overlay (client Dec task #1). The full-screen
+          backdrop is a real <button> (a11y-correct: keyboard + click to close),
+          with the image content sitting on top of it. */}
       {zoom ? (
         <div
           role="dialog"
+          aria-modal="true"
           aria-label={`${zoom.name} photo`}
-          onClick={() => setZoom(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
         >
-          <div className="flex max-h-full max-w-lg flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            aria-label="Close photo"
+            onClick={() => setZoom(null)}
+            className="absolute inset-0 h-full w-full cursor-default"
+          />
+          <div className="relative flex max-h-full max-w-lg flex-col items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={zoom.src}
