@@ -57,6 +57,7 @@ interface AdminProduct {
   storageTier: StorageTier;
   needsInsurance: boolean;
   imageUrl: string | null;
+  description: string | null;
   status: "ACTIVE" | "ARCHIVED";
   vendorId: string;
   vendorBusinessName: string;
@@ -66,6 +67,10 @@ interface AdminProduct {
 // Numeric fields use `z.coerce.number()` so the `<input type="number">`
 // strings become real numbers automatically.
 const formSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+  variant: z.string().trim().min(1, "Variant is required").max(40),
+  description: z.string().trim().max(5000).optional().or(z.literal("")),
+  imageUrl: z.string().trim().url("Enter a valid image URL").max(2048).optional().or(z.literal("")),
   weightOz: z.coerce.number().positive("Must be greater than 0"),
   lengthIn: z.coerce.number().positive("Must be greater than 0").optional(),
   widthIn: z.coerce.number().positive("Must be greater than 0").optional(),
@@ -114,6 +119,10 @@ export default function AdminProductEditPage(): JSX.Element {
     resolver: zodResolver(formSchema),
     // Defaults are filled in from the loaded product below via reset().
     defaultValues: {
+      name: "",
+      variant: "",
+      description: "",
+      imageUrl: "",
       weightOz: 0,
       declaredValueCents: 0,
       countryOfOrigin: "US",
@@ -128,6 +137,10 @@ export default function AdminProductEditPage(): JSX.Element {
   if (productQ.data && !form.formState.isDirty && form.getValues("weightOz") === 0) {
     const p = productQ.data;
     form.reset({
+      name: p.name,
+      variant: p.variant,
+      description: p.description ?? "",
+      imageUrl: p.imageUrl ?? "",
       weightOz: p.weightOz,
       lengthIn: p.lengthIn ?? undefined,
       widthIn: p.widthIn ?? undefined,
@@ -149,6 +162,12 @@ export default function AdminProductEditPage(): JSX.Element {
       // easier to read.
       const p = productQ.data!;
       const patch: Record<string, unknown> = { reason: values.reason };
+      if (values.name.trim() !== p.name) patch.name = values.name.trim();
+      if (values.variant.trim() !== p.variant) patch.variant = values.variant.trim();
+      const nextDesc = values.description?.trim() ?? "";
+      if (nextDesc !== (p.description ?? "")) patch.description = nextDesc || null;
+      const nextImg = values.imageUrl?.trim() ?? "";
+      if (nextImg !== (p.imageUrl ?? "")) patch.imageUrl = nextImg || undefined;
       if (values.weightOz !== p.weightOz) patch.weightOz = values.weightOz;
       if (values.lengthIn !== (p.lengthIn ?? undefined)) patch.lengthIn = values.lengthIn ?? null;
       if (values.widthIn !== (p.widthIn ?? undefined)) patch.widthIn = values.widthIn ?? null;
@@ -256,6 +275,42 @@ export default function AdminProductEditPage(): JSX.Element {
           </header>
 
           <div className="grid gap-4 md:grid-cols-2">
+            {/* Core product details — admin override (client Dec task). */}
+            <Field label="Product name">
+              <Input id="name" {...form.register("name")} />
+              <FieldError msg={form.formState.errors.name?.message} />
+            </Field>
+            <Field label="Variant">
+              <Input id="variant" {...form.register("variant")} />
+              <FieldError msg={form.formState.errors.variant?.message} />
+            </Field>
+            <div className="md:col-span-2">
+              <Field label="Description">
+                <textarea
+                  id="description"
+                  rows={3}
+                  {...form.register("description")}
+                  className="w-full rounded-sm border border-line-strong bg-white px-3 py-2 font-sans text-body text-text outline-none focus:border-ink"
+                />
+                <FieldError msg={form.formState.errors.description?.message} />
+              </Field>
+            </div>
+            <div className="md:col-span-2">
+              <Field label="Product image URL">
+                <Input id="imageUrl" placeholder="https://…" {...form.register("imageUrl")} />
+                <FieldError msg={form.formState.errors.imageUrl?.message} />
+              </Field>
+              {productQ.data?.imageUrl ? (
+                <div className="mt-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={productQ.data.imageUrl}
+                    alt={productQ.data.name}
+                    className="h-20 w-20 rounded-md border border-line object-cover"
+                  />
+                </div>
+              ) : null}
+            </div>
             <Field label="Weight (oz)">
               <Input
                 id="weightOz"

@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusPill } from "@/components/ui/status-pill";
 import { api } from "@/lib/api-client";
@@ -151,8 +153,89 @@ export default function DashboardPage() {
         />
       </section>
 
+      <OrderStats />
+
       <BestSellers />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// OrderStats — total orders processed + a count for each fulfillment stage,
+// with an optional date window (client Dec task: mirror the super-admin's
+// "order by status and total" on the vendor overview).
+// ---------------------------------------------------------------------------
+
+const ORDER_STAGES: Array<{ key: string; label: string }> = [
+  { key: "PENDING_PACKING", label: "Pending packing" },
+  { key: "ON_HOLD", label: "On hold" },
+  { key: "ALLOCATED", label: "Allocated" },
+  { key: "LABEL_PURCHASED", label: "Label purchased" },
+  { key: "PICKING", label: "Picking" },
+  { key: "PACKED", label: "Packed" },
+  { key: "SHIPPED", label: "Shipped" },
+  { key: "IN_TRANSIT", label: "In transit" },
+  { key: "DELIVERED", label: "Delivered" },
+  { key: "HANDED_OFF", label: "Handed off" },
+  { key: "EXCEPTION", label: "Exception" },
+  { key: "CANCELLED", label: "Cancelled" },
+  { key: "RETURNED", label: "Returned" },
+];
+
+function OrderStats(): JSX.Element {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const q = useQuery({
+    queryKey: ["orders", "status-counts", { from, to }],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (from) p.set("from", from);
+      if (to) p.set("to", to);
+      return api.get<{ byStatus: Record<string, number>; total: number }>(
+        `/orders/status-counts${p.toString() ? `?${p.toString()}` : ""}`,
+      );
+    },
+  });
+  const by = q.data?.byStatus ?? {};
+  return (
+    <section className="rounded-md border border-line bg-white p-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="font-mono text-mono-eyebrow uppercase text-amber">Orders</div>
+          <div className="text-h3 font-semibold text-ink">
+            {q.data?.total ?? 0} total{from || to ? " in range" : " processed"}
+          </div>
+        </div>
+        <div className="flex items-end gap-2">
+          <Field label="From">
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10" />
+          </Field>
+          <Field label="To">
+            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-10" />
+          </Field>
+          {from || to ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFrom("");
+                setTo("");
+              }}
+              className="h-10 rounded-sm border border-line px-3 font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted hover:text-ink"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        {ORDER_STAGES.map((s) => (
+          <div key={s.key} className="rounded-sm border border-line bg-cream/30 px-3 py-2">
+            <div className="font-mono text-[11px] uppercase tracking-[1px] text-text-muted">{s.label}</div>
+            <div className="text-h3 font-semibold tabular-nums text-ink">{by[s.key] ?? 0}</div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

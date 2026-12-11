@@ -204,7 +204,7 @@ export default function VendorReturnDetailPage(): JSX.Element {
             ) : (
               <p className="mt-1 text-body-sm text-text-muted">
                 A processing fee (plus any handling cost) is charged to your wallet when we
-                finish handling this return. There is no product refund.
+                finish handling this return.
               </p>
             )}
           </div>
