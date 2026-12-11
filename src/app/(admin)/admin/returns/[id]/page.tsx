@@ -40,6 +40,7 @@ import {
   type FinalizeReturnInput,
   type InspectReturnInput,
   type ReceiveReturnInput,
+  type ReturnLineSnapshot,
   type ReturnSnapshot,
   type ReturnStatus,
 } from "@/lib/schemas/returns";
@@ -64,6 +65,25 @@ function formatCents(cents: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+/**
+ * Return-line identity cell: product name on top with the SKU/code beneath, so
+ * the admin processing a return can tell what each line is instead of reading a
+ * bare SKU id (client feedback). Falls back to the SKU when no name resolved.
+ */
+function LineProduct({ line }: { line: ReturnLineSnapshot }): JSX.Element {
+  return (
+    <Td>
+      <div className="text-ink">{line.productName ?? line.skuId}</div>
+      {line.productName ? (
+        <div className="font-mono text-[11px] text-text-muted">
+          {line.productCode ?? line.skuId}
+          {line.variant && line.variant !== "STD" ? ` · ${line.variant}` : ""}
+        </div>
+      ) : null}
+    </Td>
+  );
 }
 
 export default function AdminReturnDetailPage(): JSX.Element {
@@ -164,7 +184,7 @@ export default function AdminReturnDetailPage(): JSX.Element {
       <PageHeader
         eyebrow={`  Returns / ${r.rmaCode}`}
         title={r.rmaCode}
-        description={`Vendor ${r.vendorName ?? r.vendorId.slice(0, 8)} · Order ${r.orderId.slice(0, 8)} · ${RETURN_REASON_LABEL[r.reason]}`}
+        description={`Vendor ${r.vendorName ?? r.vendorId.slice(0, 8)} · Order ${r.orderNumber ? `#${r.orderNumber}` : r.orderId.slice(0, 8)} · ${RETURN_REASON_LABEL[r.reason]}`}
         actions={<BackButton fallback="/admin/returns" />}
       />
 
@@ -237,14 +257,14 @@ export default function AdminReturnDetailPage(): JSX.Element {
           <div className="mt-4">
             <DataTable>
               <THead>
-                <Th>SKU</Th>
+                <Th>Product</Th>
                 <Th align="right">Requested</Th>
                 <Th align="right">Received</Th>
               </THead>
               <TBody>
                 {r.lines.map((l) => (
                   <TR key={l.id}>
-                    <Td mono>{l.skuId}</Td>
+                    <LineProduct line={l} />
                     <Td num>{l.requestedQty}</Td>
                     <Td align="right">
                       <Input
@@ -335,8 +355,8 @@ export default function AdminReturnDetailPage(): JSX.Element {
         <section className="rounded-md border border-amber/40 bg-amber/5 p-6">
           <h2 className="text-h3 font-semibold text-ink">Waiting on vendor instructions</h2>
           <p className="mt-1 text-body-sm text-text-muted">
-            The vendor has been asked how to handle these items (restock / dispose / donate). You
-            can finalize once they respond.
+            The vendor has been asked how to handle these items (restock / dispose / donate / hold
+            for pickup). You can finalize once they respond.
           </p>
         </section>
       ) : null}
@@ -353,20 +373,22 @@ export default function AdminReturnDetailPage(): JSX.Element {
           <div className="mt-4">
             <DataTable>
               <THead>
-                <Th>SKU</Th>
+                <Th>Product</Th>
                 <Th align="right">Received</Th>
                 <Th align="right">Restock</Th>
                 <Th align="right">Dispose</Th>
                 <Th align="right">Donate</Th>
+                <Th align="right">Hold</Th>
               </THead>
               <TBody>
                 {r.lines.map((l) => (
                   <TR key={l.id}>
-                    <Td mono>{l.skuId}</Td>
+                    <LineProduct line={l} />
                     <Td num>{l.receivedQty}</Td>
                     <Td num>{l.restockedQty}</Td>
                     <Td num>{l.disposedQty}</Td>
                     <Td num>{l.donatedQty}</Td>
+                    <Td num>{l.heldForPickupQty ?? 0}</Td>
                   </TR>
                 ))}
               </TBody>
@@ -465,22 +487,24 @@ export default function AdminReturnDetailPage(): JSX.Element {
           <div className="mt-3">
             <DataTable>
               <THead>
-                <Th>SKU</Th>
+                <Th>Product</Th>
                 <Th align="right">Requested</Th>
                 <Th align="right">Received</Th>
                 <Th align="right">Restocked</Th>
                 <Th align="right">Disposed</Th>
                 <Th align="right">Donated</Th>
+                <Th align="right">Held</Th>
               </THead>
               <TBody>
                 {r.lines.map((l) => (
                   <TR key={l.id}>
-                    <Td mono>{l.skuId}</Td>
+                    <LineProduct line={l} />
                     <Td num>{l.requestedQty}</Td>
                     <Td num>{l.receivedQty}</Td>
                     <Td num>{l.restockedQty}</Td>
                     <Td num>{l.disposedQty}</Td>
                     <Td num>{l.donatedQty}</Td>
+                    <Td num>{l.heldForPickupQty ?? 0}</Td>
                   </TR>
                 ))}
               </TBody>
@@ -492,7 +516,7 @@ export default function AdminReturnDetailPage(): JSX.Element {
       <div className="text-body-sm text-text-muted">
         Parent order:{" "}
         <Link href={`/admin/orders/${r.orderId}`} className="text-amber hover:text-amber-hi">
-          {r.orderId.slice(0, 8)} →
+          {r.orderNumber ? `#${r.orderNumber}` : r.orderId.slice(0, 8)} →
         </Link>
       </div>
     </div>

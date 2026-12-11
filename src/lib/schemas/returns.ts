@@ -178,6 +178,10 @@ export interface ReturnLineSnapshot {
   /** Units set aside for the vendor to collect later (Dec task #5). */
   heldForPickupQty?: number;
   pickedUpQty?: number;
+  /** Resolved product identity (admin detail only) so lines aren't bare SKUs. */
+  productName?: string | null;
+  productCode?: string | null;
+  variant?: string | null;
   notes: string | null;
 }
 
@@ -203,6 +207,9 @@ export interface ReturnSnapshot {
   vendorId: string;
   /** Vendor business name (admin list only); falls back to vendorId when absent. */
   vendorName?: string | null;
+  /** Parent order's human number (#1332) + the store's own reference (admin detail). */
+  orderNumber?: number | null;
+  orderExternalReference?: string | null;
   status: ReturnStatus;
   reason: ReturnReason;
   // Returns v2 money — the vendor is CHARGED for the return work; there
