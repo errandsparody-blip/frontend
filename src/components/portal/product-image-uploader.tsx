@@ -42,9 +42,21 @@ interface Props {
   onChange: (next: string | null) => void;
   /** Disabled (e.g. while parent form is submitting). */
   disabled?: boolean;
+  /**
+   * Presign endpoint. Defaults to the vendor self-service path. The
+   * admin product editor passes its product-scoped route
+   * (`/admin/products/:id/image/presign`) so a super admin can replace
+   * a vendor's locked product image on their behalf.
+   */
+  presignPath?: string;
 }
 
-export function ProductImageUploader({ value, onChange, disabled }: Props): JSX.Element {
+export function ProductImageUploader({
+  value,
+  onChange,
+  disabled,
+  presignPath = "/products/uploads",
+}: Props): JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const [status, setStatus] = useState<"idle" | "uploading" | "error">("idle");
@@ -99,7 +111,7 @@ export function ProductImageUploader({ value, onChange, disabled }: Props): JSX.
       // (keeps the marketplace fast); falls back to the original on any failure.
       file = await compressImage(file);
 
-      const presigned = await api.post<PresignResponse>("/products/uploads", {
+      const presigned = await api.post<PresignResponse>(presignPath, {
         filename: file.name,
         contentType: file.type,
         contentLengthBytes: file.size,

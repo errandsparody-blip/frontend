@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { ProductImageUploader } from "@/components/portal/product-image-uploader";
 import { api } from "@/lib/api-client";
 import { useApiErrorHandler } from "@/lib/errors";
 
@@ -296,20 +297,28 @@ export default function AdminProductEditPage(): JSX.Element {
               </Field>
             </div>
             <div className="md:col-span-2">
-              <Field label="Product image URL">
-                <Input id="imageUrl" placeholder="https://…" {...form.register("imageUrl")} />
+              <Field label="Product image">
+                <ProductImageUploader
+                  value={form.watch("imageUrl") || null}
+                  presignPath={`/admin/products/${params.id}/image/presign`}
+                  disabled={save.isPending}
+                  onChange={(next) =>
+                    form.setValue("imageUrl", next ?? "", {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                />
                 <FieldError msg={form.formState.errors.imageUrl?.message} />
               </Field>
-              {productQ.data?.imageUrl ? (
+              <details className="mt-2">
+                <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+                  Or paste an image URL
+                </summary>
                 <div className="mt-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={productQ.data.imageUrl}
-                    alt={productQ.data.name}
-                    className="h-20 w-20 rounded-md border border-line object-cover"
-                  />
+                  <Input id="imageUrl" placeholder="https://…" {...form.register("imageUrl")} />
                 </div>
-              ) : null}
+              </details>
             </div>
             <Field label="Weight (oz)">
               <Input
