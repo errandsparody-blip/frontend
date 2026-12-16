@@ -80,7 +80,7 @@ interface ReceiptData {
 
 export default function MarketplaceCheckoutPage() {
   const router = useRouter();
-  const { groups, subtotalCents, count, clear } = useMarketplaceCart();
+  const { groups, subtotalCents, count, clear, cartCountry } = useMarketplaceCart();
   const [addr, setAddr] = useState<ShipAddressInput>({
     recipientName: "",
     line1: "",
@@ -334,6 +334,7 @@ export default function MarketplaceCheckoutPage() {
           items: g.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
         })),
         addr,
+        cartCountry ?? "US",
       );
       const storesPromise = Promise.all(
         groups.map(async (g) => [g.vendorSlug, await storefrontApi.getStore(g.vendorSlug)] as const),
@@ -361,7 +362,7 @@ export default function MarketplaceCheckoutPage() {
     } finally {
       setQuoting(false);
     }
-  }, [groups, addr]);
+  }, [groups, addr, cartCountry]);
 
   // Auto-calculate shipping once the address is complete; debounce so it doesn't
   // fire on every keystroke. If the address becomes incomplete again, hide the
@@ -519,6 +520,7 @@ export default function MarketplaceCheckoutPage() {
         buyerName: addr.recipientName,
         buyerPhone: addr.phone,
         shippingSpeed: speed,
+        stockCountry: cartCountry ?? "US",
         groups: groups.map((g) => ({
           slug: g.vendorSlug,
           items: g.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),

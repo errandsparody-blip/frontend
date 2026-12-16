@@ -54,6 +54,7 @@ export default function MarketplacePage() {
 function MarketplaceInner() {
   const searchParams = useSearchParams();
   const searchQuery = (searchParams.get("q") ?? "").trim();
+  const { shopCountry } = useMarketplaceCart();
   const [categories, setCategories] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
@@ -65,17 +66,17 @@ function MarketplaceInner() {
     marketplaceApi.categories().then(setCategories).catch(() => undefined);
     marketplaceApi.stores().then(setStores).catch(() => undefined);
     // Unfiltered snapshot powers the hero collage + per-vendor product counts.
-    marketplaceApi.products().then(setAllProducts).catch(() => undefined);
-  }, []);
+    marketplaceApi.products(undefined, shopCountry).then(setAllProducts).catch(() => undefined);
+  }, [shopCountry]);
 
   useEffect(() => {
     setLoading(true);
     marketplaceApi
-      .products(active ?? undefined)
+      .products(active ?? undefined, shopCountry)
       .then(setProducts)
       .catch(() => setProducts([]))
       .finally(() => setLoading(false));
-  }, [active]);
+  }, [active, shopCountry]);
 
   // Product count per vendor slug, from the unfiltered snapshot.
   const countByVendor = useMemo(() => {
@@ -404,9 +405,35 @@ function SectionHead({
 }
 
 function FeedCard({ product: p, index }: { product: MarketplaceProduct; index: number }) {
-  const { add } = useMarketplaceCart();
+  const { add, shopCountry, cartCountry, clear } = useMarketplaceCart();
   const [added, setAdded] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
   const href = `/store/${p.vendorSlug}/products/${p.id}`;
+
+  const otherLabel = cartCountry === "CA" ? "Canada" : "United States";
+  const thisLabel = shopCountry === "CA" ? "Canada" : "United States";
+
+  function tryAdd() {
+    const res = add(
+      {
+        productId: p.id,
+        vendorSlug: p.vendorSlug,
+        storeName: p.storeName,
+        name: p.name,
+        unitRetailCents: p.retailPriceCents,
+        imageUrl: p.imageUrl,
+        available: p.available,
+        country: shopCountry,
+      },
+      1,
+    );
+    if (res === "country_mismatch") {
+      setMismatch(true);
+      return;
+    }
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1200);
+  }
   return (
     <div className="ue-rise-in group" style={{ animationDelay: `${Math.min(index * 45, 400)}ms` }}>
       <Link href={href} className="relative block aspect-[3/4] overflow-hidden rounded-xl bg-cream-deep">
@@ -432,20 +459,7 @@ function FeedCard({ product: p, index }: { product: MarketplaceProduct; index: n
             type="button"
             onClick={(e) => {
               e.preventDefault();
-              add(
-                {
-                  productId: p.id,
-                  vendorSlug: p.vendorSlug,
-                  storeName: p.storeName,
-                  name: p.name,
-                  unitRetailCents: p.retailPriceCents,
-                  imageUrl: p.imageUrl,
-                  available: p.available,
-                },
-                1,
-              );
-              setAdded(true);
-              setTimeout(() => setAdded(false), 1200);
+              tryAdd();
             }}
             className="absolute inset-x-3 bottom-3 translate-y-2 rounded-full bg-ink px-4 py-2 text-[11px] font-semibold uppercase tracking-[1.4px] text-cream-soft opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100"
           >
@@ -453,6 +467,51 @@ function FeedCard({ product: p, index }: { product: MarketplaceProduct; index: n
           </button>
         )}
       </Link>
+
+      {mismatch ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Different warehouse"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setMismatch(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-ink/40"
+          />
+          <div className="relative w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
+            <h3 className="text-[15px] font-semibold text-ink">Different warehouse</h3>
+            <p className="mt-2 text-[13px] text-text-muted">
+              Your cart has items stored in {otherLabel}. {thisLabel} and {otherLabel}{" "}
+              items ship from different warehouses, so they can&apos;t be in the same
+              cart. Empty your cart to shop {thisLabel}?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMismatch(false)}
+                className="rounded-full border border-line px-4 py-2 text-[12px] font-semibold uppercase tracking-[1.2px] text-ink"
+              >
+                Keep cart
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clear();
+                  setMismatch(false);
+                  // Cart is now empty; adding will succeed.
+                  setTimeout(tryAdd, 0);
+                }}
+                className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold uppercase tracking-[1.2px] text-cream-soft"
+              >
+                Empty &amp; switch
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="mt-3">
         <div className="text-[11px] uppercase tracking-[1.4px] text-ink">{p.storeName}</div>
         <Link href={href} className="mt-1 block text-[14px] font-semibold text-ink hover:underline">

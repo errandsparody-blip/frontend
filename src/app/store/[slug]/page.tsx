@@ -16,6 +16,7 @@ import { useStore } from "./store-shell";
 
 export default function StorefrontCatalogPage() {
   const store = useStore();
+  const { shopCountry } = useMarketplaceCart();
   const [categories, setCategories] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [products, setProducts] = useState<StoreProduct[]>([]);
@@ -28,11 +29,11 @@ export default function StorefrontCatalogPage() {
   useEffect(() => {
     setLoading(true);
     storefrontApi
-      .getProducts(store.slug, active ?? undefined)
+      .getProducts(store.slug, active ?? undefined, shopCountry)
       .then(setProducts)
       .catch(() => setProducts([]))
       .finally(() => setLoading(false));
-  }, [store.slug, active]);
+  }, [store.slug, active, shopCountry]);
 
   return (
     <div>
@@ -125,8 +126,37 @@ function Chip({
 
 function ProductCard({ product, index }: { product: StoreProduct; index: number }) {
   const store = useStore();
-  const { add } = useMarketplaceCart();
+  const { add, shopCountry, cartCountry, clear } = useMarketplaceCart();
   const [added, setAdded] = useState(false);
+
+  function tryAdd() {
+    const item = {
+      productId: product.id,
+      vendorSlug: store.slug,
+      storeName: store.displayName,
+      name: product.name,
+      unitRetailCents: product.retailPriceCents,
+      imageUrl: product.imageUrl,
+      available: product.available,
+      country: shopCountry,
+    };
+    if (add(item, 1) === "country_mismatch") {
+      const other = cartCountry === "CA" ? "Canada" : "USA";
+      const here = shopCountry === "CA" ? "Canada" : "USA";
+      if (
+        window.confirm(
+          `Your cart has items stored in ${other}. ${here} and ${other} items ship from different warehouses and can't share a cart. Empty your cart to shop ${here}?`,
+        )
+      ) {
+        clear();
+        setTimeout(() => add(item, 1), 0);
+      } else {
+        return;
+      }
+    }
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1200);
+  }
 
   return (
     <div
@@ -180,22 +210,7 @@ function ProductCard({ product, index }: { product: StoreProduct; index: number 
           ) : (
             <button
               type="button"
-              onClick={() => {
-                add(
-                  {
-                    productId: product.id,
-                    vendorSlug: store.slug,
-                    storeName: store.displayName,
-                    name: product.name,
-                    unitRetailCents: product.retailPriceCents,
-                    imageUrl: product.imageUrl,
-                    available: product.available,
-                  },
-                  1,
-                );
-                setAdded(true);
-                setTimeout(() => setAdded(false), 1200);
-              }}
+              onClick={tryAdd}
               className="rounded-full px-3 py-1.5 text-[11px] font-semibold text-white transition-transform active:scale-95"
               style={{ background: "var(--store-accent)" }}
             >

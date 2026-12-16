@@ -11,8 +11,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+
+export type ShopCountry = "US" | "CA";
 
 export interface MpCartItem {
   productId: string;
@@ -23,7 +26,14 @@ export interface MpCartItem {
   imageUrl: string | null;
   available: number;
   quantity: number;
+  /** Warehouse country this product is stored in. A cart may hold only ONE
+   *  country's items (US-stored and CA-stored goods ship from different
+   *  warehouses and can't share a cart). Older cookies without this default US. */
+  country: ShopCountry;
 }
+
+/** Result of attempting to add an item to the cart. */
+export type AddResult = "added" | "country_mismatch";
 
 export interface MpCartGroup {
   vendorSlug: string;
@@ -35,12 +45,19 @@ export interface MpCartGroup {
 interface MpCartState {
   items: MpCartItem[];
   groups: MpCartGroup[];
-  add: (item: Omit<MpCartItem, "quantity">, qty?: number) => void;
+  /** Adds an item. Refuses with "country_mismatch" (cart unchanged) if the
+   *  item's warehouse country differs from the items already in the cart. */
+  add: (item: Omit<MpCartItem, "quantity">, qty?: number) => AddResult;
   setQty: (productId: string, qty: number) => void;
   remove: (productId: string) => void;
   clear: () => void;
   count: number;
   subtotalCents: number;
+  /** The country of the items currently in the cart, or null when empty. */
+  cartCountry: ShopCountry | null;
+  /** Which country's inventory the shopper is browsing (persisted). */
+  shopCountry: ShopCountry;
+  setShopCountry: (c: ShopCountry) => void;
   /** True once the cart has loaded from the cookie. Consumers that clear the
    *  cart on mount (e.g. the order-confirmation page) must wait for this, or the
    *  hydration effect races them and restores the just-cleared item. */
@@ -104,9 +121,34 @@ function writeCartCookie(items: MpCartItem[]): void {
 
 const Ctx = createContext<MpCartState | null>(null);
 
+const SHOP_COUNTRY_KEY = "ue_mp_shop_country";
+
 export function MarketplaceCartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<MpCartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [shopCountry, setShopCountryState] = useState<ShopCountry>("US");
+  // Synchronous mirror of `items` so `add` can check the cart's country without
+  // depending on (and so capturing a stale) items array.
+  const itemsRef = useRef<MpCartItem[]>([]);
+  itemsRef.current = items;
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SHOP_COUNTRY_KEY);
+      if (saved === "CA" || saved === "US") setShopCountryState(saved);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setShopCountry = useCallback((c: ShopCountry) => {
+    setShopCountryState(c);
+    try {
+      localStorage.setItem(SHOP_COUNTRY_KEY, c);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   useEffect(() => {
     let initial = readCartCookie();
@@ -126,7 +168,8 @@ export function MarketplaceCartProvider({ children }: { children: React.ReactNod
         /* ignore */
       }
     }
-    setItems(initial);
+    // Backfill country on legacy cookies written before the US/CA split.
+    setItems(initial.map((i) => ({ ...i, country: i.country === "CA" ? "CA" : "US" })));
     setHydrated(true);
   }, []);
 
@@ -135,7 +178,15 @@ export function MarketplaceCartProvider({ children }: { children: React.ReactNod
     writeCartCookie(items);
   }, [items, hydrated]);
 
-  const add = useCallback((item: Omit<MpCartItem, "quantity">, qty = 1) => {
+  const add = useCallback((item: Omit<MpCartItem, "quantity">, qty = 1): AddResult => {
+    // No-mix rule: a cart can hold only one warehouse country's items. Refuse an
+    // item from the other country (the caller prompts the shopper to clear the
+    // cart first). Read the current items synchronously to decide before setState.
+    const current = itemsRef.current;
+    const existingCountry = current[0]?.country;
+    if (existingCountry && existingCountry !== item.country) {
+      return "country_mismatch";
+    }
     setItems((prev) => {
       const existing = prev.find((i) => i.productId === item.productId);
       if (existing) {
@@ -147,6 +198,7 @@ export function MarketplaceCartProvider({ children }: { children: React.ReactNod
       }
       return [...prev, { ...item, quantity: Math.min(item.available, qty) }];
     });
+    return "added";
   }, []);
 
   const setQty = useCallback((productId: string, qty: number) => {
@@ -195,9 +247,12 @@ export function MarketplaceCartProvider({ children }: { children: React.ReactNod
       clear,
       count: items.reduce((s, i) => s + i.quantity, 0),
       subtotalCents: items.reduce((s, i) => s + i.unitRetailCents * i.quantity, 0),
+      cartCountry: items[0]?.country ?? null,
+      shopCountry,
+      setShopCountry,
       hydrated,
     };
-  }, [items, add, setQty, remove, clear, hydrated]);
+  }, [items, add, setQty, remove, clear, shopCountry, setShopCountry, hydrated]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

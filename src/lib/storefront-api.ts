@@ -124,20 +124,27 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const storefrontApi = {
   getStore: (slug: string) => req<Storefront>(`/${encodeURIComponent(slug)}`),
-  getProducts: (slug: string, category?: string) =>
-    req<StoreProduct[]>(
-      `/${encodeURIComponent(slug)}/products${category ? `?category=${encodeURIComponent(category)}` : ""}`,
-    ),
+  getProducts: (slug: string, category?: string, country: "US" | "CA" = "US") => {
+    const qs = new URLSearchParams();
+    if (category) qs.set("category", category);
+    qs.set("country", country);
+    return req<StoreProduct[]>(`/${encodeURIComponent(slug)}/products?${qs.toString()}`);
+  },
   getCategories: (slug: string) => req<string[]>(`/${encodeURIComponent(slug)}/categories`),
-  getProduct: (slug: string, id: string) =>
-    req<StoreProduct>(`/${encodeURIComponent(slug)}/products/${id}`),
+  getProduct: (slug: string, id: string, country: "US" | "CA" = "US") =>
+    req<StoreProduct>(`/${encodeURIComponent(slug)}/products/${id}?country=${country}`),
   // Listing with size×colour variants; `id` may be a product or a group id.
-  getListing: (slug: string, id: string) =>
-    req<PublicListing>(`/${encodeURIComponent(slug)}/listing/${id}`),
-  quote: (slug: string, items: CartLine[], shipAddress: ShipAddressInput) =>
+  getListing: (slug: string, id: string, country: "US" | "CA" = "US") =>
+    req<PublicListing>(`/${encodeURIComponent(slug)}/listing/${id}?country=${country}`),
+  quote: (
+    slug: string,
+    items: CartLine[],
+    shipAddress: ShipAddressInput,
+    stockCountry: "US" | "CA" = "US",
+  ) =>
     req<CheckoutQuote>(`/${encodeURIComponent(slug)}/quote`, {
       method: "POST",
-      body: JSON.stringify({ items, shipAddress }),
+      body: JSON.stringify({ items, shipAddress, stockCountry }),
     }),
   validateDiscount: (slug: string, code: string, subtotalCents: number) =>
     req<{ valid: boolean; code?: string; discountCents?: number; reason?: string }>(
@@ -155,6 +162,7 @@ export const storefrontApi = {
       shippingSpeed: "STANDARD" | "EXPRESS";
       processor: "STRIPE" | "FLUTTERWAVE";
       discountCode?: string;
+      stockCountry?: "US" | "CA";
     },
   ) =>
     req<{ reference: string; checkoutUrl: string }>(
@@ -224,17 +232,20 @@ async function mkPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const marketplaceApi = {
-  products: (category?: string) =>
-    mkReq<MarketplaceProduct[]>(
-      `/products${category ? `?category=${encodeURIComponent(category)}` : ""}`,
-    ),
+  products: (category?: string, country: "US" | "CA" = "US") => {
+    const qs = new URLSearchParams();
+    if (category) qs.set("category", category);
+    qs.set("country", country);
+    return mkReq<MarketplaceProduct[]>(`/products?${qs.toString()}`);
+  },
   categories: () => mkReq<string[]>("/categories"),
   stores: () => mkReq<FeaturedStore[]>("/stores"),
   // One consolidated shipping quote for the whole cart (one shipment).
   quote: (
     groups: Array<{ slug: string; items: CartLine[] }>,
     shipAddress: ShipAddressInput,
-  ) => mkPost<CheckoutQuote>("/quote", { shipAddress, groups }),
+    stockCountry: "US" | "CA" = "US",
+  ) => mkPost<CheckoutQuote>("/quote", { shipAddress, groups, stockCountry }),
   checkout: (payload: {
     shipAddress: ShipAddressInput;
     buyerEmail: string;
@@ -243,6 +254,7 @@ export const marketplaceApi = {
     // One delivery speed for the whole cart — one shipment, one shipping charge.
     shippingSpeed: "STANDARD" | "EXPRESS";
     groups: CrossVendorGroupInput[];
+    stockCountry?: "US" | "CA";
   }) => mkPost<CrossVendorCheckoutResult>("/checkout", payload),
   // Self-service returns.
   returnsLookup: (reference: string, email: string) =>

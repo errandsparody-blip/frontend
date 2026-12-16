@@ -242,7 +242,7 @@ const NAV_LINKS: ReadonlyArray<{ href: string; label: string }> = [
 ];
 
 function MarketplaceHeader() {
-  const { count } = useMarketplaceCart();
+  const { count, shopCountry, setShopCountry, cartCountry } = useMarketplaceCart();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [q, setQ] = useState("");
@@ -293,6 +293,45 @@ function MarketplaceHeader() {
             </Link>
           ))}
         </nav>
+
+        {/* Shop-by-country toggle. Switches which warehouse's inventory the
+            marketplace shows. A cart can hold only one country's items, so the
+            active country is pinned to the cart's country once it has items. */}
+        <div
+          role="group"
+          aria-label="Shop by country"
+          className="hidden shrink-0 items-center rounded-full border border-line-strong bg-white p-0.5 sm:flex"
+        >
+          {(["US", "CA"] as const).map((c) => {
+            const activeC = shopCountry === c;
+            const locked = cartCountry != null && cartCountry !== c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  if (locked) return;
+                  setShopCountry(c);
+                }}
+                disabled={locked}
+                title={
+                  locked
+                    ? "Empty your cart to shop the other country"
+                    : c === "US"
+                      ? "Shop USA"
+                      : "Shop Canada"
+                }
+                className={
+                  "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors " +
+                  (activeC ? "bg-ink text-cream-soft" : "text-ink hover:bg-ink/5") +
+                  (locked ? " cursor-not-allowed opacity-40" : "")
+                }
+              >
+                {c === "US" ? "🇺🇸 USA" : "🇨🇦 Canada"}
+              </button>
+            );
+          })}
+        </div>
 
         {/* Account + cart. */}
         <div className="flex shrink-0 items-center gap-1">

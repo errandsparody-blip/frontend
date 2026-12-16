@@ -22,7 +22,7 @@ import { useStore } from "../../store-shell";
 export default function ProductDetailPage() {
   const store = useStore();
   const router = useRouter();
-  const { add } = useMarketplaceCart();
+  const { add, shopCountry, cartCountry, clear } = useMarketplaceCart();
   const params = useParams<{ id: string }>();
   const [listing, setListing] = useState<PublicListing | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
@@ -33,7 +33,7 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     storefrontApi
-      .getListing(store.slug, params.id)
+      .getListing(store.slug, params.id, shopCountry)
       .then((l) => {
         setListing(l);
         setState("ok");
@@ -45,7 +45,7 @@ export default function ProductDetailPage() {
         }
       })
       .catch(() => setState("error"));
-  }, [store.slug, params.id]);
+  }, [store.slug, params.id, shopCountry]);
 
   const variants = useMemo(() => listing?.variants ?? [], [listing]);
   const hasSizes = (listing?.sizes.length ?? 0) > 0;
@@ -241,18 +241,30 @@ export default function ProductDetailPage() {
               disabled={!selected || available <= 0}
               onClick={() => {
                 if (!selected) return;
-                add(
-                  {
-                    productId: selected.productId,
-                    vendorSlug: store.slug,
-                    storeName: store.displayName,
-                    name: label ? `${listing.name} (${label})` : listing.name,
-                    unitRetailCents: selected.retailPriceCents,
-                    imageUrl: mainImage ?? selected.imageUrl,
-                    available: selected.available,
-                  },
-                  qty,
-                );
+                const item = {
+                  productId: selected.productId,
+                  vendorSlug: store.slug,
+                  storeName: store.displayName,
+                  name: label ? `${listing.name} (${label})` : listing.name,
+                  unitRetailCents: selected.retailPriceCents,
+                  imageUrl: mainImage ?? selected.imageUrl,
+                  available: selected.available,
+                  country: shopCountry,
+                };
+                if (add(item, qty) === "country_mismatch") {
+                  const other = cartCountry === "CA" ? "Canada" : "USA";
+                  const here = shopCountry === "CA" ? "Canada" : "USA";
+                  if (
+                    window.confirm(
+                      `Your cart has items stored in ${other}. ${here} and ${other} items ship from different warehouses and can't share a cart. Empty your cart to shop ${here}?`,
+                    )
+                  ) {
+                    clear();
+                    add(item, qty);
+                  } else {
+                    return;
+                  }
+                }
                 router.push(`/marketplace/cart`);
               }}
               className="flex-1 rounded-full px-6 py-3 text-[13px] font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-50"
