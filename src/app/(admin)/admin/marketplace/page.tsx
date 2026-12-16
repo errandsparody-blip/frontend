@@ -68,6 +68,7 @@ export default function AdminMarketplacePage() {
       ) : null}
       <div className="flex flex-col gap-8">
         <FlutterwaveHealthCard />
+        <ShippingMarkupCard onError={handle} clearError={clear} />
         <MarketplaceDiscounts onError={handle} clearError={clear} />
         <ReservationSweep onError={handle} clearError={clear} />
         <ReturnsQueue onError={handle} clearError={clear} />
@@ -75,6 +76,150 @@ export default function AdminMarketplacePage() {
         <StorefrontOrders />
       </div>
     </div>
+  );
+}
+
+interface CountryMarkup {
+  pctBps: number;
+  flatCents: number;
+}
+interface ShippingMarkupMap {
+  US: CountryMarkup;
+  CA: CountryMarkup;
+}
+
+function ShippingMarkupCard({
+  onError,
+  clearError,
+}: {
+  onError: (e: unknown) => void;
+  clearError: () => void;
+}) {
+  const qc = useQueryClient();
+  const markupQ = useQuery({
+    queryKey: ["admin-shipping-markup"],
+    queryFn: () => api.get<ShippingMarkupMap>("/admin/marketplace/shipping-markup"),
+  });
+
+  // Local editable strings — percent as a human number (15 = 15%), flat as $.
+  const [form, setForm] = useState<{
+    usPct: string;
+    usFlat: string;
+    caPct: string;
+    caFlat: string;
+  } | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  // Prime the form once data arrives.
+  if (markupQ.data && form === null) {
+    setForm({
+      usPct: (markupQ.data.US.pctBps / 100).toString(),
+      usFlat: (markupQ.data.US.flatCents / 100).toFixed(2),
+      caPct: (markupQ.data.CA.pctBps / 100).toString(),
+      caFlat: (markupQ.data.CA.flatCents / 100).toFixed(2),
+    });
+  }
+
+  const save = useMutation({
+    mutationFn: () => {
+      const f = form!;
+      const payload: ShippingMarkupMap = {
+        US: {
+          pctBps: Math.round(Number(f.usPct || "0") * 100),
+          flatCents: Math.round(Number(f.usFlat || "0") * 100),
+        },
+        CA: {
+          pctBps: Math.round(Number(f.caPct || "0") * 100),
+          flatCents: Math.round(Number(f.caFlat || "0") * 100),
+        },
+      };
+      return api.put<ShippingMarkupMap>("/admin/marketplace/shipping-markup", payload);
+    },
+    onMutate: clearError,
+    onSuccess: async () => {
+      setSavedAt(new Date().toLocaleString());
+      await qc.invalidateQueries({ queryKey: ["admin-shipping-markup"] });
+    },
+    onError,
+  });
+
+  const field =
+    "h-10 w-28 rounded-sm border border-line-strong bg-white px-3 text-body text-text outline-none focus:border-ink";
+
+  return (
+    <section className="rounded-lg border border-line bg-white p-6">
+      <h2 className="mb-1 font-mono text-mono-label uppercase tracking-[1.4px] text-text-muted">
+        Shipping fee markup
+      </h2>
+      <p className="mb-4 text-body-sm text-text-muted">
+        Added on top of the carrier rate at marketplace &amp; storefront checkout,
+        set separately per destination country. A percentage uplift and/or a flat
+        add-on. Leave at 0 to charge the carrier rate unchanged.
+      </p>
+
+      {markupQ.isLoading || !form ? (
+        <div className="font-mono text-mono-label uppercase text-text-muted">Loading…</div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {(
+            [
+              { key: "US", label: "🇺🇸 United States", pct: "usPct", flat: "usFlat" },
+              { key: "CA", label: "🇨🇦 Canada", pct: "caPct", flat: "caFlat" },
+            ] as const
+          ).map((row) => (
+            <div key={row.key} className="flex flex-wrap items-end gap-4 border-b border-line pb-4 last:border-0 last:pb-0">
+              <div className="w-40 text-body text-ink">{row.label}</div>
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+                  Percent uplift
+                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    className={field}
+                    value={form[row.pct]}
+                    onChange={(e) => setForm({ ...form, [row.pct]: e.target.value })}
+                  />
+                  <span className="text-text-muted">%</span>
+                </div>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+                  Flat add-on
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="text-text-muted">$</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    className={field}
+                    value={form[row.flat]}
+                    onChange={(e) => setForm({ ...form, [row.flat]: e.target.value })}
+                  />
+                </div>
+              </label>
+            </div>
+          ))}
+
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => save.mutate()}
+              loading={save.isPending}
+            >
+              Save markup
+            </Button>
+            {savedAt ? (
+              <span className="text-caption text-success">Saved {savedAt}</span>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

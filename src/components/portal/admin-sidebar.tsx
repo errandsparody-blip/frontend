@@ -97,6 +97,7 @@ const NAV: NavItem[] = [
   // Admin earnings + payment settlements. Visible to every admin (they see
   // their own settlements); SUPER_ADMIN additionally manages fees + payouts.
   { href: "/admin/earnings", label: "Earnings", icon: CreditCard },
+  { href: "/admin/remittance", label: "Remittance", icon: CreditCard, pageKey: "admin.finance.read" },
   { href: "/admin/referrals", label: "Referrals", icon: Gift, superAdminOnly: true },
   { href: "/admin/marketplace", label: "Marketplace", icon: Store, superAdminOnly: true },
   {
