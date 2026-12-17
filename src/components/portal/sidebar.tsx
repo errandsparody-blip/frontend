@@ -76,6 +76,7 @@ const NAV: NavItem[] = [
   { href: "/wallet/recurring", label: "Recurring storage", icon: Repeat, lockedUntilVerified: true },
   { href: "/orders", label: "Orders", icon: Truck, category: "order", lockedUntilVerified: true },
   { href: "/storefront", label: "Storefront", icon: Store, lockedUntilVerified: true },
+  { href: "/storefront/earnings", label: "Earnings", icon: CreditCard, lockedUntilVerified: true },
   { href: "/returns", label: "Returns", icon: Undo2, category: "return", lockedUntilVerified: true },
   { href: "/notifications", label: "Notifications", icon: Bell, category: "__total__" },
   { href: "/referrals", label: "Referrals", icon: Gift, lockedUntilVerified: true },
