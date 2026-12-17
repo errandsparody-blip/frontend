@@ -294,12 +294,22 @@ export default function MarketplaceCheckoutPage() {
           ? "Enter a valid postal code (e.g. K1A 0B1)."
           : "Enter a valid 5-digit ZIP code."
         : "",
-    phone: phoneRaw && phoneRaw.length < 7 ? "Enter a valid phone number." : "",
+    phone: !phoneRaw
+      ? "Phone number is required."
+      : phoneRaw.length < 7
+        ? "Enter a valid phone number."
+        : "",
   };
   const errFor = (field: string) => (touched[field] ? fieldErrors[field] : "");
 
+  const phoneValid = phoneRaw.length >= 7;
   const addressComplete =
-    addr.recipientName && addr.line1 && addr.city && /^[A-Za-z]{2}$/.test(addr.state) && postalValid;
+    addr.recipientName &&
+    addr.line1 &&
+    addr.city &&
+    /^[A-Za-z]{2}$/.test(addr.state) &&
+    postalValid &&
+    phoneValid;
   const allRailsReady = groups.length > 0 && groups.every((g) => pay[g.vendorSlug]?.processor);
   const allReady = quoted && !!speed && allRailsReady;
 
@@ -721,7 +731,7 @@ export default function MarketplaceCheckoutPage() {
               error={errFor("recipientName")}
             />
             <Text
-              label="Phone (optional)"
+              label="Phone"
               value={addr.phone ?? ""}
               onChange={(v) => setAddr({ ...addr, phone: v })}
               onBlur={() => markTouched("phone")}

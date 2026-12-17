@@ -94,7 +94,7 @@ export function StorefrontShell({ children }: { children: React.ReactNode }) {
 
 function StoreHeader() {
   const store = useStore();
-  const { count } = useMarketplaceCart();
+  const { count, shopCountry, setShopCountry, cartCountry } = useMarketplaceCart();
   const base = `/store/${store.slug}`;
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-cream-soft/80 backdrop-blur-md">
@@ -116,6 +116,37 @@ function StoreHeader() {
           </span>
         </Link>
         <div className="flex items-center gap-2">
+          {/* Shop-by-country toggle — same cart rule as the marketplace: a cart
+              can hold only one country's items, so the other country locks once
+              the cart has items. */}
+          <div
+            role="group"
+            aria-label="Shop by country"
+            className="hidden items-center rounded-full border border-line-strong bg-white p-0.5 sm:flex"
+          >
+            {(["US", "CA"] as const).map((c) => {
+              const activeC = shopCountry === c;
+              const locked = cartCountry != null && cartCountry !== c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    if (!locked) setShopCountry(c);
+                  }}
+                  disabled={locked}
+                  title={locked ? "Empty your cart to shop the other country" : undefined}
+                  className={
+                    "rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors " +
+                    (activeC ? "bg-ink text-cream-soft" : "text-ink hover:bg-ink/5") +
+                    (locked ? " cursor-not-allowed opacity-40" : "")
+                  }
+                >
+                  {c === "US" ? "🇺🇸 USA" : "🇨🇦 Canada"}
+                </button>
+              );
+            })}
+          </div>
           <Link
             href={`${base}/account`}
             className="hidden rounded-full border border-line-strong bg-white px-4 py-2 text-[12px] font-medium text-ink transition-colors hover:border-ink sm:block"

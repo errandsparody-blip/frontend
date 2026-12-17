@@ -13,20 +13,30 @@
  * /storefront/setup; this page is deliberately light so vendors land somewhere
  * calm and pick where to go.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { FileText, Package, Settings, ShoppingBag, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { JSX } from "react";
+import { useState, type JSX } from "react";
 
 import { PageHeader } from "@/components/ui/page-header";
 import { api } from "@/lib/api-client";
 
+interface EarningsRow {
+  reference: string;
+  grossCents: number;
+  feeShareCents: number;
+  amountCents: number;
+  releaseAt?: string | null;
+  paidAt?: string | null;
+  status?: string;
+}
 interface Earnings {
   heldCents: number;
   paidCents: number;
+  feeCents: number;
   currency: string;
-  upcoming: Array<{ reference: string; amountCents: number; releaseAt: string | null; status: string }>;
-  recentPaid: Array<{ reference: string; amountCents: number; paidAt: string | null }>;
+  upcoming: EarningsRow[];
+  recentPaid: EarningsRow[];
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -125,19 +135,62 @@ export default function StorefrontHubPage(): JSX.Element {
  * you owing money back.
  */
 function EarningsPanel(): JSX.Element {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [limit, setLimit] = useState(25);
+
   const earnings = useQuery({
-    queryKey: ["storefront-earnings"],
-    queryFn: () => api.get<Earnings>("/storefront/earnings"),
+    queryKey: ["storefront-earnings", from, to, limit],
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      qs.set("limit", String(limit));
+      if (from) qs.set("from", from);
+      if (to) qs.set("to", to);
+      return api.get<Earnings>(`/storefront/earnings?${qs.toString()}`);
+    },
+    placeholderData: keepPreviousData,
   });
   const e = earnings.data;
 
+  const inputCls =
+    "h-9 rounded-md border border-line bg-white px-2 text-[13px] text-ink outline-none focus:border-ink";
+
   return (
     <section className="mb-8 rounded-2xl border border-line bg-white p-5 shadow-1">
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-cream-soft text-ink">
           <Wallet className="h-4 w-4" aria-hidden />
         </span>
         <h2 className="text-[15px] font-semibold text-ink">Earnings</h2>
+        <div className="ml-auto flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="From date"
+            value={from}
+            onChange={(ev) => setFrom(ev.target.value)}
+            className={inputCls}
+          />
+          <span className="text-[12px] text-text-muted">to</span>
+          <input
+            type="date"
+            aria-label="To date"
+            value={to}
+            onChange={(ev) => setTo(ev.target.value)}
+            className={inputCls}
+          />
+          {from || to ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFrom("");
+                setTo("");
+              }}
+              className="text-[12px] text-text-muted underline"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {earnings.isLoading ? (
@@ -146,7 +199,7 @@ function EarningsPanel(): JSX.Element {
         <p className="text-[13px] text-text-muted">Your earnings will show here after your first sale.</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-line bg-cream-soft/40 p-4">
               <div className="font-mono text-[10px] uppercase tracking-[1.4px] text-text-subtle">On the way</div>
               <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">{money(e.heldCents)}</div>
@@ -157,32 +210,88 @@ function EarningsPanel(): JSX.Element {
               <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">{money(e.paidCents)}</div>
               <div className="mt-1 text-[12px] text-text-muted">Already sent to your account.</div>
             </div>
+            <div className="rounded-xl border border-line bg-cream-soft/40 p-4">
+              <div className="font-mono text-[10px] uppercase tracking-[1.4px] text-text-subtle">
+                Flutterwave fees
+              </div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">{money(e.feeCents)}</div>
+              <div className="mt-1 text-[12px] text-text-muted">
+                Payment processing deducted from your share.
+              </div>
+            </div>
           </div>
 
           {e.upcoming.length > 0 ? (
-            <div className="mt-4">
-              <div className="mb-2 font-mono text-[10px] uppercase tracking-[1.4px] text-text-subtle">
-                Upcoming payouts
-              </div>
-              <ul className="divide-y divide-line rounded-xl border border-line">
-                {e.upcoming.slice(0, 6).map((u) => (
-                  <li key={u.reference} className="flex items-center justify-between px-4 py-2.5 text-[13px]">
-                    <span className="font-mono text-text-2">{u.reference}</span>
-                    <span className="flex items-center gap-3">
-                      <span className="text-text-muted">pays out {shortDate(u.releaseAt)}</span>
-                      <span className="font-medium text-ink">{money(u.amountCents)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <EarningsTable title="Upcoming payouts" rows={e.upcoming} dateLabel="pays out" />
+          ) : null}
+          {e.recentPaid.length > 0 ? (
+            <EarningsTable title="Paid out" rows={e.recentPaid} dateLabel="paid" />
+          ) : null}
+
+          {e.upcoming.length >= limit || e.recentPaid.length >= limit ? (
+            <button
+              type="button"
+              onClick={() => setLimit((n) => n + 25)}
+              className="mt-4 rounded-md border border-line px-4 py-1.5 text-[12px] font-medium text-ink hover:border-ink"
+            >
+              Load more
+            </button>
           ) : null}
 
           <p className="mt-3 text-[12px] text-text-subtle">
-            USA Errands picks, packs and ships every storefront order — you just earn.
+            Your payout is your product price minus the payment processing (Flutterwave) fee. USA
+            Errands picks, packs and ships every storefront order — and does not charge a platform
+            fee.
           </p>
         </>
       )}
     </section>
+  );
+}
+
+/** Earnings line table — gross, Flutterwave fee deducted, net, and the date. */
+function EarningsTable({
+  title,
+  rows,
+  dateLabel,
+}: {
+  title: string;
+  rows: EarningsRow[];
+  dateLabel: string;
+}): JSX.Element {
+  return (
+    <div className="mt-4">
+      <div className="mb-2 font-mono text-[10px] uppercase tracking-[1.4px] text-text-subtle">
+        {title}
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-line">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-[1.2px] text-text-subtle">
+              <th className="px-4 py-2">Order</th>
+              <th className="px-4 py-2 text-right">Product</th>
+              <th className="px-4 py-2 text-right">Flutterwave fee</th>
+              <th className="px-4 py-2 text-right">You get</th>
+              <th className="px-4 py-2 text-right">{dateLabel}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r.reference}>
+                <td className="px-4 py-2 font-mono text-text-2">{r.reference}</td>
+                <td className="px-4 py-2 text-right text-text">{money(r.grossCents)}</td>
+                <td className="px-4 py-2 text-right text-text-muted">
+                  {r.feeShareCents ? `−${money(r.feeShareCents)}` : "—"}
+                </td>
+                <td className="px-4 py-2 text-right font-medium text-ink">{money(r.amountCents)}</td>
+                <td className="px-4 py-2 text-right text-text-muted">
+                  {shortDate(r.releaseAt ?? r.paidAt ?? null)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

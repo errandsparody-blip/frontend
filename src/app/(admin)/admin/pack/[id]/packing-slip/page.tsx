@@ -35,6 +35,7 @@ interface PackingSlipOrder {
   shipPostalCode: string;
   shipCountry: string;
   vendor: { id: string; businessName: string };
+  consolidatedVendorCount?: number;
   lines: Array<{
     id: string;
     skuId: string;
@@ -42,6 +43,7 @@ interface PackingSlipOrder {
     productName: string;
     variant: string;
     quantity: number;
+    vendorName?: string | null;
   }>;
 }
 
@@ -57,6 +59,7 @@ export default function PackingSlipPage(): JSX.Element {
   });
 
   const totalUnits = (data?.lines ?? []).reduce((s, l) => s + l.quantity, 0);
+  const multiVendor = (data?.consolidatedVendorCount ?? 1) > 1;
 
   return (
     <>
@@ -171,7 +174,11 @@ export default function PackingSlipPage(): JSX.Element {
                 <div className="font-mono text-[10px] uppercase tracking-[1.4px] text-text-muted">
                   Vendor
                 </div>
-                <div className="mt-1 text-body">{data.vendor.businessName}</div>
+                <div className="mt-1 text-body">
+                  {multiVendor
+                    ? `${data.consolidatedVendorCount} vendors (one shipment)`
+                    : data.vendor.businessName}
+                </div>
               </div>
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-[1.4px] text-text-muted">
@@ -196,6 +203,7 @@ export default function PackingSlipPage(): JSX.Element {
             <table className="mt-6 w-full border-collapse text-body-sm">
               <thead>
                 <tr className="border-b-2 border-ink text-left font-mono text-[10px] uppercase tracking-[1.2px] text-text-muted">
+                  {multiVendor ? <th className="py-2 pr-2">Vendor</th> : null}
                   <th className="py-2 pr-2">SKU</th>
                   <th className="py-2 pr-2">Product</th>
                   <th className="py-2 pr-2">Variant</th>
@@ -205,6 +213,9 @@ export default function PackingSlipPage(): JSX.Element {
               <tbody>
                 {data.lines.map((l) => (
                   <tr key={l.id} className="border-b border-line align-top">
+                    {multiVendor ? (
+                      <td className="py-2 pr-2 text-[12px]">{l.vendorName ?? "—"}</td>
+                    ) : null}
                     <td className="py-2 pr-2 font-mono text-[11px]">{l.skuId}</td>
                     <td className="py-2 pr-2">
                       {l.productName}
@@ -217,7 +228,7 @@ export default function PackingSlipPage(): JSX.Element {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-ink font-mono text-[11px] uppercase tracking-[1.2px]">
-                  <td className="py-2" colSpan={3}>
+                  <td className="py-2" colSpan={multiVendor ? 4 : 3}>
                     Total units
                   </td>
                   <td className="py-2 text-right text-body font-bold tabular-nums">{totalUnits}</td>
