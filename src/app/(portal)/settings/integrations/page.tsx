@@ -422,10 +422,11 @@ Content-Type: application/json
 
 {
   "externalReference": "STORE-1001",
+  "stockCountry": "US",            // "US" or "CA" — which warehouse fulfils it
   "recipient": {
     "name": "Jane Buyer",
     "line1": "123 Market St",
-    "city": "Austin", "state": "TX", "postalCode": "78701"
+    "city": "Austin", "state": "TX", "postalCode": "78701", "country": "US"
   },
   "lines": [
     { "sku": "TSH-BLK-M", "quantity": 2 }
@@ -433,6 +434,16 @@ Content-Type: application/json
 }`}
               </pre>
             </div>
+            <p className="mt-3 text-caption text-text-muted">
+              <strong>Choosing USA or Canada:</strong> set{" "}
+              <code className="font-mono">stockCountry</code> to{" "}
+              <code className="font-mono">&quot;US&quot;</code> or{" "}
+              <code className="font-mono">&quot;CA&quot;</code> to pick which country&apos;s stock
+              fulfils the order — handy if your store only sells from one country (just send the
+              same value every time). To run both, send each order with its own{" "}
+              <code className="font-mono">stockCountry</code>. If you omit it, we route by the
+              recipient&apos;s country. Shipping and any import fees apply either way.
+            </p>
             <p className="mt-3 text-caption text-text-muted">
               Re-sending the same <code className="font-mono">externalReference</code> is
               safe — it never creates a duplicate. Full reference is in your developer

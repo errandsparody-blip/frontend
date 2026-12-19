@@ -17,7 +17,6 @@ import { FileText, Package, Settings, ShoppingBag, type LucideIcon } from "lucid
 import Link from "next/link";
 import type { JSX } from "react";
 
-import { StorefrontEarningsPanel } from "@/components/portal/storefront-earnings-panel";
 import { PageHeader } from "@/components/ui/page-header";
 
 interface Action {
@@ -59,8 +58,7 @@ export default function StorefrontHubPage(): JSX.Element {
         description="You already have your inventory with us — now let's help you sell it. Peep the guide to get started"
       />
 
-      <StorefrontEarningsPanel />
-
+      {/* Earnings now lives on its own page (/storefront/earnings). */}
 
       {/* Storefront + marketplace guide (PDF in /public). Opens in a new tab. */}
       <a

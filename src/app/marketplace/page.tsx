@@ -123,7 +123,7 @@ function MarketplaceInner() {
             </h1>
             <p className="mt-5 max-w-md text-body text-ink">
               International brands you love — now just a doorstep away. Every store, one checkout,
-              shipped locally from the US.
+              shipped locally from the US or Canada.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <a
@@ -226,10 +226,6 @@ function MarketplaceInner() {
               <h2 className="mt-3 text-2xl font-semibold tracking-tight text-ink md:text-3xl">
                 {featured.displayName}
               </h2>
-              <p className="mt-3 max-w-md text-body-sm text-ink">
-                {featured.displayName} stores its full collection with USA Errands, so every order
-                ships locally from the US — no matter where it&apos;s headed.
-              </p>
               <div className="mt-5 flex gap-8">
                 <div>
                   <div className="text-xl font-semibold text-ink">{countByVendor.get(featured.slug) ?? 0}</div>
@@ -237,7 +233,9 @@ function MarketplaceInner() {
                 </div>
                 <div>
                   <div className="text-xl font-semibold text-ink">Local</div>
-                  <div className="text-[11px] uppercase tracking-[1.2px] text-ink">US shipping</div>
+                  <div className="text-[11px] uppercase tracking-[1.2px] text-ink">
+                    Ships from US &amp; Canada
+                  </div>
                 </div>
               </div>
               <Link
