@@ -45,6 +45,7 @@ interface QueueRow {
   orderNumber: number;
   vendorBusinessName: string;
   lineCount: number;
+  vendorCount?: number;
   submittedAt: string | null;
   recipientName: string;
   shipCity: string;
@@ -255,7 +256,11 @@ export default function AdminPackQueuePage(): JSX.Element {
             {(queueQ.data?.items ?? []).map((row) => (
               <TR key={row.id}>
                 <Td mono>#{row.orderNumber}</Td>
-                <Td>{row.vendorBusinessName}</Td>
+                <Td>
+                  {(row.vendorCount ?? 1) > 1
+                    ? `${row.vendorBusinessName} +${(row.vendorCount ?? 1) - 1} more (${row.vendorCount} vendors)`
+                    : row.vendorBusinessName}
+                </Td>
                 <Td num>{row.lineCount}</Td>
                 <Td>
                   {row.recipientName} · {row.shipCity}, {row.shipState}
