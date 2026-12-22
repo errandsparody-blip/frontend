@@ -194,6 +194,8 @@ export interface FeaturedStore {
   displayName: string;
   logoUrl: string | null;
   accentColor: string | null;
+  /** Countries the vendor actually holds in-stock inventory in (US / CA). */
+  shipCountries?: string[];
 }
 
 async function mkReq<T>(path: string): Promise<T> {

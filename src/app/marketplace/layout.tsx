@@ -228,7 +228,7 @@ function AnnouncementBar() {
   return (
     <div className="bg-ink px-4 py-2.5 text-center">
       <span className="text-[10px] uppercase tracking-[1.6px] text-cream-soft md:text-[11px]">
-        Orders shipping to Canada may attract duties and taxes upon delivery.
+        Orders shipping from US to CA or from CA to US may attract duties and taxes upon delivery.
       </span>
     </div>
   );

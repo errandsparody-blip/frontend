@@ -234,7 +234,7 @@ function MarketplaceInner() {
                 <div>
                   <div className="text-xl font-semibold text-ink">Local</div>
                   <div className="text-[11px] uppercase tracking-[1.2px] text-ink">
-                    Ships from US &amp; Canada
+                    {shipLabel(featured.shipCountries)}
                   </div>
                 </div>
               </div>
@@ -400,6 +400,16 @@ function SectionHead({
       {action ? <div className="shrink-0 whitespace-nowrap">{action}</div> : null}
     </div>
   );
+}
+
+/** Badge text for which countries a featured vendor actually ships from. */
+function shipLabel(countries?: string[]): string {
+  const us = countries?.includes("US");
+  const ca = countries?.includes("CA");
+  if (us && ca) return "Ships from US & Canada";
+  if (ca) return "Ships from Canada";
+  if (us) return "Ships from US";
+  return "Local shipping";
 }
 
 function FeedCard({ product: p, index }: { product: MarketplaceProduct; index: number }) {

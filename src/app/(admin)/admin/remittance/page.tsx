@@ -70,6 +70,7 @@ export default function AdminRemittancePage(): JSX.Element {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [limit, setLimit] = useState(50);
+  const [search, setSearch] = useState("");
 
   const q = useQuery({
     queryKey: ["admin", "remittance", from, to, limit],
@@ -83,7 +84,23 @@ export default function AdminRemittancePage(): JSX.Element {
     placeholderData: keepPreviousData,
   });
 
-  const groups = q.data ?? [];
+  const all = q.data ?? [];
+  // Client-side search over the loaded rows: order reference, buyer name/email,
+  // or any vendor name in the order.
+  const needle = search.trim().toLowerCase();
+  const groups = needle
+    ? all.filter((g) => {
+        const hay = [
+          g.reference,
+          g.buyerName ?? "",
+          g.buyerEmail,
+          ...g.vendors.map((v) => `${v.vendorName} ${v.reference}`),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(needle);
+      })
+    : all;
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,20 +110,29 @@ export default function AdminRemittancePage(): JSX.Element {
         description="How each customer order is split across vendors, what the customer paid for shipping, and what Flutterwave charged on the payment."
       />
 
-      {/* Date filter */}
+      {/* Filters: search + date */}
       <div className="flex flex-wrap items-end gap-4 rounded-md border border-line bg-white p-4">
+        <Field label="Search (order, buyer, vendor)">
+          <Input
+            type="search"
+            placeholder="SF-000054, buyer email, OUTLANDISH…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </Field>
         <Field label="Paid from">
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
         <Field label="Paid to">
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
-        {from || to ? (
+        {from || to || search ? (
           <button
             type="button"
             onClick={() => {
               setFrom("");
               setTo("");
+              setSearch("");
             }}
             className="h-11 rounded-sm border border-line-strong bg-white px-4 font-mono text-mono-label uppercase tracking-[1.2px] text-text-muted hover:text-ink"
           >
@@ -115,6 +141,7 @@ export default function AdminRemittancePage(): JSX.Element {
         ) : null}
         <div className="ml-auto font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
           {groups.length} order{groups.length === 1 ? "" : "s"}
+          {needle && groups.length !== all.length ? ` of ${all.length}` : ""}
         </div>
       </div>
 
@@ -154,7 +181,7 @@ export default function AdminRemittancePage(): JSX.Element {
                     <div className="mt-1 text-caption text-text-muted">
                       Shipping: <span className="text-ink">{money(g.shippingKeptCents, g.currency)}</span>
                       {"  ·  "}
-                      Flutterwave fee:{" "}
+                      Flutterwave fee (incl. VAT):{" "}
                       <span className={g.processorFeeCents == null ? "text-text-muted" : "text-ink"}>
                         {g.processorFeeCents == null
                           ? "not reported"

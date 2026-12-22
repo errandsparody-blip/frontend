@@ -121,7 +121,7 @@ export function StorefrontEarningsPanel(): JSX.Element {
               </div>
               <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">{money(e.feeCents)}</div>
               <div className="mt-1 text-[12px] text-text-muted">
-                Payment processing deducted from your share.
+                Payment processing (incl. VAT) deducted from your share.
               </div>
             </div>
           </div>
