@@ -32,6 +32,7 @@ interface IntegrationSettings {
   defaultInsurance: boolean;
   keys: PublicApiKey[];
   woocommerceWebhookToken: string | null;
+  shopifyWebhookToken: string | null;
 }
 
 interface CreatedKey {
@@ -112,6 +113,19 @@ export default function IntegrationsPage(): JSX.Element {
   });
   const wooToken = settingsQ.data?.woocommerceWebhookToken ?? null;
   const wooUrl = wooToken ? `${API_BASE}/integration/woocommerce/${wooToken}` : null;
+
+  // Shopify direct connect — generate/rotate the per-vendor webhook token.
+  const [shopCopied, setShopCopied] = useState(false);
+  const shopConnectMut = useMutation({
+    mutationFn: () => api.post<{ token: string }>("/integration/shopify/connect", {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["integration", "settings"] });
+      toast.show({ title: "Shopify URL ready — copy it into your store.", severity: "success" });
+    },
+    onError: () => toast.show({ title: "Couldn't generate the URL.", severity: "error" }),
+  });
+  const shopToken = settingsQ.data?.shopifyWebhookToken ?? null;
+  const shopUrl = shopToken ? `${API_BASE}/integration/shopify/${shopToken}` : null;
 
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const revokeMut = useMutation({
@@ -239,6 +253,94 @@ export default function IntegrationsPage(): JSX.Element {
                     </Button>
                     <span className="ml-2 text-caption text-text-muted">
                       (invalidates the current URL — you&apos;ll need to update WooCommerce)
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* ---- Shopify direct connect (no app, no middleman) ------------- */}
+          <section className="rounded-md border border-line bg-white p-8">
+            <div className="flex items-center gap-2">
+              <Plug className="h-5 w-5 text-ink" />
+              <h2 className="text-h3 font-semibold text-ink">Connect Shopify</h2>
+            </div>
+            <p className="mt-2 max-w-2xl text-body-sm text-text-muted">
+              Connect a Shopify store with no app — generate your link below, paste it into one
+              Shopify webhook setting, and paid orders flow straight to us.
+            </p>
+
+            {!shopUrl ? (
+              !isSubUser && (
+                <div className="mt-6">
+                  <Button onClick={() => shopConnectMut.mutate()} loading={shopConnectMut.isPending}>
+                    Generate my Shopify link
+                  </Button>
+                </div>
+              )
+            ) : (
+              <>
+                <div className="mt-6">
+                  <div className="font-mono text-mono-label uppercase text-text-muted">
+                    Your webhook URL
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <code className="flex-1 break-all rounded border border-line bg-cream/40 px-3 py-2 font-mono text-mono-label text-ink">
+                      {shopUrl}
+                    </code>
+                    <Button
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(shopUrl);
+                          setShopCopied(true);
+                          setTimeout(() => setShopCopied(false), 1500);
+                        } catch {
+                          /* selectable fallback */
+                        }
+                      }}
+                    >
+                      {shopCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <ol className="mt-6 list-decimal space-y-3 pl-5 text-body-sm text-text-muted">
+                  <li>
+                    For each product in Shopify, set the <strong>SKU</strong> (Inventory section)
+                    to its USA Errands <strong>product code</strong> (e.g.{" "}
+                    <code className="font-mono">DSH-VCR-001</code>). This is how we match what sold
+                    to what we&apos;re holding.
+                  </li>
+                  <li>
+                    In Shopify, go to <strong>Settings → Notifications → Webhooks</strong> and click{" "}
+                    <strong>Create webhook</strong>.
+                  </li>
+                  <li>
+                    Set <strong>Event</strong> = <em>Order payment</em>, <strong>Format</strong> ={" "}
+                    <em>JSON</em>, and paste the link above as the <strong>URL</strong>.
+                  </li>
+                  <li>
+                    Remove any old webhook pointing at a different service so orders only come to us.
+                  </li>
+                </ol>
+                <p className="mt-4 text-caption text-text-muted">
+                  Only <strong>paid</strong> orders are pulled in. Re-sending the same order never
+                  creates a duplicate.
+                </p>
+
+                {!isSubUser && (
+                  <div className="mt-5">
+                    <Button
+                      variant="ghost"
+                      onClick={() => shopConnectMut.mutate()}
+                      loading={shopConnectMut.isPending}
+                    >
+                      Regenerate link
+                    </Button>
+                    <span className="ml-2 text-caption text-text-muted">
+                      (invalidates the current URL — you&apos;ll need to update Shopify)
                     </span>
                   </div>
                 )}
