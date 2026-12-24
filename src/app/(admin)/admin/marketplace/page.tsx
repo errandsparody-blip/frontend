@@ -68,6 +68,7 @@ export default function AdminMarketplacePage() {
       ) : null}
       <div className="flex flex-col gap-8">
         <FlutterwaveHealthCard />
+        <ShipFromCard onError={handle} clearError={clear} />
         <ShippingMarkupCard onError={handle} clearError={clear} />
         <MarketplaceDiscounts onError={handle} clearError={clear} />
         <ReservationSweep onError={handle} clearError={clear} />
@@ -86,6 +87,126 @@ interface CountryMarkup {
 interface ShippingMarkupMap {
   US: CountryMarkup;
   CA: CountryMarkup;
+}
+
+interface ShipFromAddr {
+  state: string;
+  postalCode: string;
+  country?: string;
+}
+interface ShipFromMap {
+  US: ShipFromAddr;
+  CA: ShipFromAddr;
+}
+
+function ShipFromCard({
+  onError,
+  clearError,
+}: {
+  onError: (e: unknown) => void;
+  clearError: () => void;
+}) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["admin-ship-from"],
+    queryFn: () => api.get<ShipFromMap>("/admin/marketplace/ship-from"),
+  });
+  const [form, setForm] = useState<{
+    usState: string;
+    usZip: string;
+    caState: string;
+    caZip: string;
+  } | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  if (q.data && form === null) {
+    setForm({
+      usState: q.data.US.state ?? "",
+      usZip: q.data.US.postalCode ?? "",
+      caState: q.data.CA.state ?? "",
+      caZip: q.data.CA.postalCode ?? "",
+    });
+  }
+
+  const save = useMutation({
+    mutationFn: () => {
+      const f = form!;
+      return api.put<ShipFromMap>("/admin/marketplace/ship-from", {
+        US: { state: f.usState.trim(), postalCode: f.usZip.trim() },
+        CA: { state: f.caState.trim(), postalCode: f.caZip.trim() },
+      });
+    },
+    onMutate: clearError,
+    onSuccess: async () => {
+      setSavedAt(new Date().toLocaleString());
+      await qc.invalidateQueries({ queryKey: ["admin-ship-from"] });
+    },
+    onError,
+  });
+
+  const field =
+    "h-10 w-28 rounded-sm border border-line-strong bg-white px-3 text-body text-text outline-none focus:border-ink";
+
+  return (
+    <section className="rounded-lg border border-line bg-white p-6">
+      <h2 className="mb-1 font-mono text-mono-label uppercase tracking-[1.4px] text-text-muted">
+        Ship-from address (live rates)
+      </h2>
+      <p className="mb-4 text-body-sm text-text-muted">
+        The warehouse address each country&apos;s live shipping rate is quoted from.
+        Canada-stock orders quote from the Canada address (set it below, or Canada falls
+        back to the US address). Shippo only needs the state/province + postal code.
+      </p>
+
+      {q.isLoading || !form ? (
+        <div className="font-mono text-mono-label uppercase text-text-muted">Loading…</div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {(
+            [
+              { key: "US", label: "🇺🇸 United States", st: "usState", zip: "usZip", stPh: "e.g. MD", zipPh: "e.g. 21207" },
+              { key: "CA", label: "🇨🇦 Canada", st: "caState", zip: "caZip", stPh: "e.g. ON", zipPh: "e.g. M5V 2T6" },
+            ] as const
+          ).map((row) => (
+            <div
+              key={row.key}
+              className="flex flex-wrap items-end gap-4 border-b border-line pb-4 last:border-0 last:pb-0"
+            >
+              <div className="w-40 text-body text-ink">{row.label}</div>
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+                  State / Province
+                </span>
+                <input
+                  className={field}
+                  placeholder={row.stPh}
+                  value={form[row.st]}
+                  onChange={(e) => setForm({ ...form, [row.st]: e.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-[11px] uppercase tracking-[1.2px] text-text-muted">
+                  Postal / ZIP
+                </span>
+                <input
+                  className={field}
+                  placeholder={row.zipPh}
+                  value={form[row.zip]}
+                  onChange={(e) => setForm({ ...form, [row.zip]: e.target.value })}
+                />
+              </label>
+            </div>
+          ))}
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="primary" onClick={() => save.mutate()} loading={save.isPending}>
+              Save ship-from
+            </Button>
+            {savedAt ? <span className="text-caption text-success">Saved {savedAt}</span> : null}
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function ShippingMarkupCard({
