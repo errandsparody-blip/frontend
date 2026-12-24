@@ -51,6 +51,7 @@ interface AdminProduct {
   hsCode: string | null;
   countryOfOrigin: string;
   declaredValueCents: number;
+  retailPriceCents: number | null;
   weightOz: number;
   lengthIn: number | null;
   widthIn: number | null;
@@ -72,6 +73,7 @@ const formSchema = z.object({
   variant: z.string().trim().min(1, "Variant is required").max(40),
   description: z.string().trim().max(5000).optional().or(z.literal("")),
   imageUrl: z.string().trim().url("Enter a valid image URL").max(2048).optional().or(z.literal("")),
+  retailPriceDollars: z.coerce.number().positive("Must be greater than 0"),
   weightOz: z.coerce.number().positive("Must be greater than 0"),
   lengthIn: z.coerce.number().positive("Must be greater than 0").optional(),
   widthIn: z.coerce.number().positive("Must be greater than 0").optional(),
@@ -124,6 +126,7 @@ export default function AdminProductEditPage(): JSX.Element {
       variant: "",
       description: "",
       imageUrl: "",
+      retailPriceDollars: 0,
       weightOz: 0,
       declaredValueCents: 0,
       countryOfOrigin: "US",
@@ -142,6 +145,7 @@ export default function AdminProductEditPage(): JSX.Element {
       variant: p.variant,
       description: p.description ?? "",
       imageUrl: p.imageUrl ?? "",
+      retailPriceDollars: (p.retailPriceCents ?? 0) / 100,
       weightOz: p.weightOz,
       lengthIn: p.lengthIn ?? undefined,
       widthIn: p.widthIn ?? undefined,
@@ -169,6 +173,8 @@ export default function AdminProductEditPage(): JSX.Element {
       if (nextDesc !== (p.description ?? "")) patch.description = nextDesc || null;
       const nextImg = values.imageUrl?.trim() ?? "";
       if (nextImg !== (p.imageUrl ?? "")) patch.imageUrl = nextImg || undefined;
+      const nextPriceCents = Math.round(values.retailPriceDollars * 100);
+      if (nextPriceCents !== (p.retailPriceCents ?? 0)) patch.retailPriceCents = nextPriceCents;
       if (values.weightOz !== p.weightOz) patch.weightOz = values.weightOz;
       if (values.lengthIn !== (p.lengthIn ?? undefined)) patch.lengthIn = values.lengthIn ?? null;
       if (values.widthIn !== (p.widthIn ?? undefined)) patch.widthIn = values.widthIn ?? null;
@@ -320,6 +326,20 @@ export default function AdminProductEditPage(): JSX.Element {
                 </div>
               </details>
             </div>
+            <Field label="Selling price ($)">
+              <Input
+                id="retailPriceDollars"
+                type="number"
+                step="0.01"
+                min="0"
+                {...form.register("retailPriceDollars")}
+              />
+              <Hint>
+                Was <strong>${((p.retailPriceCents ?? 0) / 100).toFixed(2)}</strong> — what the
+                customer pays on the storefront/marketplace.
+              </Hint>
+              <FieldError msg={form.formState.errors.retailPriceDollars?.message} />
+            </Field>
             <Field label="Weight (oz)">
               <Input
                 id="weightOz"
