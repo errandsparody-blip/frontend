@@ -1,10 +1,12 @@
 "use client";
 
-import { Search, ShoppingBag, User, X } from "lucide-react";
+import { Search, ShoppingBag, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+
+import { marketplaceApi } from "@/lib/storefront-api";
 
 import { MarketplaceCartProvider, useMarketplaceCart } from "./cart-context";
 
@@ -39,20 +41,28 @@ const FOOTER_LINKS: ReadonlyArray<{ href: string | null; label: string }> = [
  * Marketplace footer (from the approved concept): a "new drop" newsletter band
  * + the site footer links. Black-and-white to match the marketplace palette.
  *
- * NOTE: the newsletter sign-up is currently client-side only — it acknowledges
- * the address but does not yet persist it. Wire it to an email-capture endpoint
- * (Resend audience or a DB table) to actually collect subscribers.
+ * The newsletter sign-up persists the address via the marketing subscribe
+ * endpoint (POST /v1/marketing/subscribe → marketplace_subscribers table).
  */
 function MarketplaceFooter() {
   const [email, setEmail] = useState("");
   const [signedUp, setSignedUp] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
   const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
 
-  const onSignup = (e: React.FormEvent) => {
+  const onSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emailValid) return;
-    setSignedUp(true);
+    if (!emailValid || busy) return;
+    setBusy(true);
+    try {
+      await marketplaceApi.subscribeNewsletter(email.trim());
+    } catch {
+      // Capture is best-effort; still thank the visitor so the UX isn't jarring.
+    } finally {
+      setBusy(false);
+      setSignedUp(true);
+    }
   };
 
   return (
@@ -85,9 +95,10 @@ function MarketplaceFooter() {
               />
               <button
                 type="submit"
-                className="shrink-0 rounded-full bg-cream-soft px-6 py-2.5 text-[13px] font-semibold text-ink transition-transform hover:-translate-y-0.5"
+                disabled={busy}
+                className="shrink-0 rounded-full bg-cream-soft px-6 py-2.5 text-[13px] font-semibold text-ink transition-transform hover:-translate-y-0.5 disabled:opacity-60"
               >
-                Sign up
+                {busy ? "Signing up…" : "Sign up"}
               </button>
             </form>
           )}
@@ -333,15 +344,10 @@ function MarketplaceHeader() {
           })}
         </div>
 
-        {/* Account + cart. */}
+        {/* Cart. Checkout is guest-only — no accounts, so there's no account icon
+            (it previously 404'd). Buyers track orders + start returns from the
+            emailed order number instead. */}
         <div className="flex shrink-0 items-center gap-1">
-          <Link
-            href="/account"
-            aria-label="Your account"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-ink/5"
-          >
-            <User className="h-5 w-5" aria-hidden />
-          </Link>
           <Link
             href="/marketplace/cart"
             aria-label={`Cart, ${count} ${count === 1 ? "item" : "items"}`}

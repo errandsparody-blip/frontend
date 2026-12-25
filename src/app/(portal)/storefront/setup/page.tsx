@@ -580,7 +580,7 @@ function ReturnsPolicyCard({
   return (
     <Card title="Returns policy">
       <p className="mb-4 text-body-sm text-text-muted">
-        Decide whether buyers can request a return, and how long they have after an order ships.
+        Decide whether buyers can request a return, and how long they have after an order is delivered.
       </p>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3 rounded-md border border-line px-4 py-3">
@@ -600,7 +600,7 @@ function ReturnsPolicyCard({
         </div>
 
         {allowed ? (
-          <Field label="Return window (days after shipment)">
+          <Field label="Return window (days after delivery)">
             <Input
               type="number"
               min={1}

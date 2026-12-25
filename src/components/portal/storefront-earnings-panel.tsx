@@ -43,6 +43,7 @@ export function StorefrontEarningsPanel(): JSX.Element {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [limit, setLimit] = useState(25);
+  const [q, setQ] = useState("");
 
   const earnings = useQuery({
     queryKey: ["storefront-earnings", from, to, limit],
@@ -67,7 +68,15 @@ export function StorefrontEarningsPanel(): JSX.Element {
           <Wallet className="h-4 w-4" aria-hidden />
         </span>
         <h2 className="text-[15px] font-semibold text-ink">Earnings</h2>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            aria-label="Filter by order number"
+            placeholder="Filter by order…"
+            value={q}
+            onChange={(ev) => setQ(ev.target.value)}
+            className={inputCls}
+          />
           <input
             type="date"
             aria-label="From date"
@@ -83,12 +92,13 @@ export function StorefrontEarningsPanel(): JSX.Element {
             onChange={(ev) => setTo(ev.target.value)}
             className={inputCls}
           />
-          {from || to ? (
+          {from || to || q ? (
             <button
               type="button"
               onClick={() => {
                 setFrom("");
                 setTo("");
+                setQ("");
               }}
               className="text-[12px] text-text-muted underline"
             >
@@ -126,12 +136,28 @@ export function StorefrontEarningsPanel(): JSX.Element {
             </div>
           </div>
 
-          {e.upcoming.length > 0 ? (
-            <EarningsTable title="Upcoming payouts" rows={e.upcoming} dateLabel="pays out" />
-          ) : null}
-          {e.recentPaid.length > 0 ? (
-            <EarningsTable title="Paid out" rows={e.recentPaid} dateLabel="paid" />
-          ) : null}
+          {(() => {
+            const needle = q.trim().toLowerCase();
+            const match = (r: EarningsRow) =>
+              !needle || r.reference.toLowerCase().includes(needle);
+            const upcoming = e.upcoming.filter(match);
+            const paid = e.recentPaid.filter(match);
+            if (needle && upcoming.length === 0 && paid.length === 0) {
+              return (
+                <p className="mt-4 text-[13px] text-text-muted">No payouts match “{q}”.</p>
+              );
+            }
+            return (
+              <>
+                {upcoming.length > 0 ? (
+                  <EarningsTable title="Upcoming payouts" rows={upcoming} dateLabel="pays out" />
+                ) : null}
+                {paid.length > 0 ? (
+                  <EarningsTable title="Paid out" rows={paid} dateLabel="paid" />
+                ) : null}
+              </>
+            );
+          })()}
 
           {e.upcoming.length >= limit || e.recentPaid.length >= limit ? (
             <button

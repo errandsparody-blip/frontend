@@ -267,6 +267,20 @@ export const marketplaceApi = {
     reason: string;
     trackingNumber: string;
   }) => mkPost<ReturnRequestResult>("/returns", payload),
+  // Buyer self-cancels an open return via the token from their email.
+  returnsCancel: (token: string) =>
+    mkPost<{ reference: string; status: string }>("/returns/cancel", { token }),
+  // Marketplace footer newsletter capture (hits /marketing, not /public/marketplace).
+  subscribeNewsletter: async (email: string): Promise<{ ok: true }> => {
+    const res = await fetch(`${BASE}/marketing/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new StorefrontApiError("Could not sign you up", res.status);
+    return { ok: true };
+  },
   // Confirm payment from the return/redirect (verify with the processor and mark
   // the order paid) — resilient to a delayed/undelivered webhook.
   confirmPayment: (payload: {

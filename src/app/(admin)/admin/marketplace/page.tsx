@@ -19,6 +19,40 @@ import { useApiErrorHandler } from "@/lib/errors";
 
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 
+/** True when the query is empty or any of the given fields contains it (case-insensitive). */
+const rowMatches = (q: string, ...fields: Array<string | number | null | undefined>): boolean => {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  return fields.some((f) => String(f ?? "").toLowerCase().includes(needle));
+};
+
+/** Small inline row-filter input used across the marketplace admin sections. */
+function RowFilter({
+  value,
+  onChange,
+  placeholder,
+  count,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  count?: number;
+}) {
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-9 w-full max-w-xs rounded-md border border-line-strong bg-white px-3 text-body-sm text-ink outline-none focus:border-ink"
+      />
+      {value.trim() ? (
+        <span className="font-mono text-[12px] text-text-subtle">{count ?? 0} match{(count ?? 0) === 1 ? "" : "es"}</span>
+      ) : null}
+    </div>
+  );
+}
+
 interface MarketplaceCode {
   id: string;
   code: string;
@@ -454,6 +488,8 @@ interface ReturnRequest {
   order_reference: string;
   buyer_email: string;
   total_cents: number;
+  /** Net refund = merchandise − Flutterwave fee (what the vendor received). */
+  net_refund_cents: number;
   business_name: string;
   return_tracking_number: string | null;
   received_at: string | null;
@@ -488,6 +524,11 @@ function ReturnsQueue({ onError, clearError }: { onError: (e: unknown) => void; 
   });
   const [pendingApprove, setPendingApprove] = useState<ReturnRequest | null>(null);
   const [pendingDecline, setPendingDecline] = useState<ReturnRequest | null>(null);
+  const [q, setQ] = useState("");
+  const all = returns.data ?? [];
+  const filtered = all.filter((r) =>
+    rowMatches(q, r.reference, r.order_reference, r.business_name, r.buyer_email, r.reason, r.return_tracking_number),
+  );
 
   return (
     <section className="rounded-lg border border-line bg-white p-6">
@@ -496,18 +537,23 @@ function ReturnsQueue({ onError, clearError }: { onError: (e: unknown) => void; 
       </h2>
       {returns.isLoading ? (
         <div className="py-8 text-center font-mono text-mono-label text-text-subtle">Loading…</div>
-      ) : (returns.data ?? []).length === 0 ? (
+      ) : all.length === 0 ? (
         <div className="py-8 text-center text-body-sm text-text-muted">No open return requests.</div>
       ) : (
+        <>
+        <RowFilter value={q} onChange={setQ} placeholder="Filter by order, store, buyer…" count={filtered.length} />
+        {filtered.length === 0 ? (
+          <div className="py-8 text-center text-body-sm text-text-muted">No return requests match “{q}”.</div>
+        ) : (
         <div className="flex flex-col gap-2">
-          {(returns.data ?? []).map((r) => (
+          {filtered.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line px-3 py-3 text-body-sm">
               <div className="min-w-0">
                 <div className="font-mono font-medium text-ink">
                   {r.reference} · {r.order_reference}
                 </div>
                 <div className="text-text-muted">
-                  {r.business_name} · {r.buyer_email} · {usd(r.total_cents)}
+                  {r.business_name} · {r.buyer_email} · paid {usd(r.total_cents)} · refund {usd(r.net_refund_cents)}
                 </div>
                 <div className="mt-1 text-text-2">“{r.reason}”</div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-text-subtle">
@@ -550,6 +596,8 @@ function ReturnsQueue({ onError, clearError }: { onError: (e: unknown) => void; 
             </div>
           ))}
         </div>
+        )}
+        </>
       )}
 
       <ConfirmDialog
@@ -558,8 +606,8 @@ function ReturnsQueue({ onError, clearError }: { onError: (e: unknown) => void; 
         description={
           pendingApprove
             ? pendingApprove.received_at
-              ? `This refunds ${usd(pendingApprove.total_cents)} to the buyer.`
-              : `The parcel isn't marked received yet. This will still refund ${usd(pendingApprove.total_cents)} to the buyer.`
+              ? `This refunds ${usd(pendingApprove.net_refund_cents)} to the buyer (merchandise less the Flutterwave fee; shipping isn't refundable).`
+              : `The parcel isn't marked received yet. This will still refund ${usd(pendingApprove.net_refund_cents)} to the buyer (net of the Flutterwave fee; shipping isn't refundable).`
             : undefined
         }
         confirmLabel="Approve + refund"
@@ -603,6 +651,8 @@ function FailedPayouts({ onError, clearError }: { onError: (e: unknown) => void;
     onError,
   });
   const data = rows.data ?? [];
+  const [q, setQ] = useState("");
+  const filtered = data.filter((p) => rowMatches(q, p.reference, p.business_name, p.processor));
   return (
     <section className="rounded-lg border border-line bg-white p-6">
       <h2 className="mb-4 font-mono text-mono-label uppercase tracking-[1.4px] text-text-muted">
@@ -613,8 +663,13 @@ function FailedPayouts({ onError, clearError }: { onError: (e: unknown) => void;
       ) : data.length === 0 ? (
         <div className="py-8 text-center text-body-sm text-text-muted">No failed payouts.</div>
       ) : (
+        <>
+        <RowFilter value={q} onChange={setQ} placeholder="Filter by order, store, processor…" count={filtered.length} />
+        {filtered.length === 0 ? (
+          <div className="py-8 text-center text-body-sm text-text-muted">No payouts match “{q}”.</div>
+        ) : (
         <div className="flex flex-col gap-2">
-          {data.map((p) => (
+          {filtered.map((p) => (
             <div key={p.reference} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line px-3 py-3 text-body-sm">
               <div className="min-w-0">
                 <div className="font-mono font-medium text-ink">{p.reference}</div>
@@ -633,6 +688,8 @@ function FailedPayouts({ onError, clearError }: { onError: (e: unknown) => void;
             </div>
           ))}
         </div>
+        )}
+        </>
       )}
     </section>
   );
@@ -656,7 +713,12 @@ function StorefrontOrders() {
   });
   const [pendingRelease, setPendingRelease] = useState<AdminStorefrontOrder | null>(null);
   const [pendingRefund, setPendingRefund] = useState<AdminStorefrontOrder | null>(null);
+  const [q, setQ] = useState("");
   const REFUNDABLE = new Set(["PAID", "FULFILLING", "SHIPPED", "DELIVERED"]);
+  const allOrders = orders.data ?? [];
+  const filtered = allOrders.filter((o) =>
+    rowMatches(q, o.reference, o.business_name, o.buyer_email, o.status, o.tracking_number),
+  );
   return (
     <section className="rounded-lg border border-line bg-white p-6">
       <h2 className="mb-4 font-mono text-mono-label uppercase tracking-[1.4px] text-text-muted">
@@ -664,9 +726,14 @@ function StorefrontOrders() {
       </h2>
       {orders.isLoading ? (
         <div className="py-8 text-center font-mono text-mono-label text-text-subtle">Loading…</div>
-      ) : (orders.data ?? []).length === 0 ? (
+      ) : allOrders.length === 0 ? (
         <div className="py-8 text-center text-body-sm text-text-muted">No storefront orders yet.</div>
       ) : (
+        <>
+        <RowFilter value={q} onChange={setQ} placeholder="Filter by order, vendor, buyer, status…" count={filtered.length} />
+        {filtered.length === 0 ? (
+          <div className="py-8 text-center text-body-sm text-text-muted">No orders match “{q}”.</div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-body-sm">
             <thead>
@@ -677,7 +744,7 @@ function StorefrontOrders() {
               </tr>
             </thead>
             <tbody>
-              {(orders.data ?? []).map((o) => (
+              {filtered.map((o) => (
                 <tr key={o.reference} className="border-b border-line last:border-0">
                   <td className="px-3 py-2 font-mono font-medium text-ink">{o.reference}</td>
                   <td className="px-3 py-2 text-text-muted">{o.business_name}</td>
@@ -746,6 +813,8 @@ function StorefrontOrders() {
             </tbody>
           </table>
         </div>
+        )}
+        </>
       )}
 
       <ConfirmDialog

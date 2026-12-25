@@ -166,6 +166,29 @@ export default function IntegrationsPage(): JSX.Element {
         </div>
       ) : (
         <>
+          {/* ---- Video walkthrough ----------------------------------------- */}
+          <section className="rounded-md border border-line bg-white p-8">
+            <div className="flex items-center gap-2">
+              <Plug className="h-5 w-5 text-ink" />
+              <h2 className="text-h3 font-semibold text-ink">Watch: connect your store</h2>
+            </div>
+            <p className="mt-2 max-w-2xl text-body-sm text-text-muted">
+              A ~1-minute walkthrough of connecting Shopify or WooCommerce. The written
+              steps for each are below.
+            </p>
+            <div className="mt-5 overflow-hidden rounded-md border border-line bg-cream/40">
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <video
+                controls
+                preload="metadata"
+                className="mx-auto block w-full max-w-3xl"
+                src="/integration-guide.mp4"
+              >
+                Your browser can&apos;t play this video. The written steps are below.
+              </video>
+            </div>
+          </section>
+
           {/* ---- WooCommerce direct connect (no plugin, no middleman) ------ */}
           <section className="rounded-md border border-line bg-white p-8">
             <div className="flex items-center gap-2">
